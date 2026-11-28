@@ -396,8 +396,26 @@ if (!window.__arkivet2fsAttach) {
   }
 
   // Attach the source to a person by PID, with a reason
-  // (a source Home doesn't show, in a folder or older, is found by its title)
+  // (a source Home doesn't show, in a folder or older, is found by its title). A
+  // failure before the Attach click is `unsaved`: only then can it be tried again
+  // without the attach having gone through; after it, FS may have attached it.
   async function attach({ sourceId, title, pid, reason, tags, residence }) {
+    const { reasonField, shown } = await findForAttach({ sourceId, title, pid }).catch((e) => { throw unsaved(e); });
+    setValue(reasonField, reason);
+    await sleep(300);
+    byTestId('reason-to-attach-attach-button').click();
+    await waitGone(() => byTestId('reason-to-attach-attach-button'), 'the attached source (the dialog stayed open)');
+    // FS may offer the tags right away: set them there
+    await sleep(1500);
+    const tagSave = byTestId('add-tagging-save-button');
+    if (tagSave && tags) {
+      const result = await setTags(tagSave, tags, residence);
+      return { ok: true, person: shown, tagged: result };
+    }
+    return { ok: true, person: shown };
+  }
+  // The Attach dialog of the source's row with the person found by PID: {reasonField, shown}
+  async function findForAttach({ sourceId, title, pid }) {
     checkSourceBox();
     (await rowAttachButton(sourceId, title)).click();
     const tab = await waitFor(() => byTestId('find-options-by-id-tab'), 'the Attach dialog');
@@ -436,18 +454,7 @@ if (!window.__arkivet2fsAttach) {
       byTestId('reason-to-attach-cancel-button')?.click();
       throw new Error('FamilySearch showed another person (' + shown + ') for ' + pid + '.');
     }
-    setValue(reasonField, reason);
-    await sleep(300);
-    byTestId('reason-to-attach-attach-button').click();
-    await waitGone(() => byTestId('reason-to-attach-attach-button'), 'the attached source (the dialog stayed open)');
-    // FS may offer the tags right away: set them there
-    await sleep(1500);
-    const tagSave = byTestId('add-tagging-save-button');
-    if (tagSave && tags) {
-      const result = await setTags(tagSave, tags, residence);
-      return { ok: true, person: shown, tagged: result };
-    }
-    return { ok: true, person: shown };
+    return { reasonField, shown };
   }
 
   // --- A marriage's couple relationship ------------------------------------------
@@ -1245,7 +1252,8 @@ if (!window.__arkivet2fsAttach) {
     await waitGone(conclusionDialog, 'the form to close', 20000).catch(() => {});
   }
 
-  // `unsaved`: failed before Save was clicked, so trying again can't add it twice
+  // `unsaved`: failed before Save (attach: Attach) was clicked, so trying again can't
+  // add it twice
   const unsaved = (error) => Object.assign(error, { unsaved: true });
 
   // addFact: the addition filled into FS's form; `save` false: the fields as FS took

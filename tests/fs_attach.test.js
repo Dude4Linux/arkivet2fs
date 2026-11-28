@@ -214,6 +214,7 @@ test('attach(): FS not showing the person in time closes the Attach dialog, with
   assert.equal(answer.timeout, true);
   assert.match(answer.error, /^FamilySearch did not show the person TEST-LAR \(is the ID right/);
   assert.equal(answer.dialog, 'Find by ID Find Searching ×');
+  assert.equal(answer.unsaved, true);  // before the Attach click: safe to try again
   assert.equal(closed, true);
   assert.equal(w.document.querySelector('[role="dialog"]'), null);
 });

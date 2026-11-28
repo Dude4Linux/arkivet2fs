@@ -3243,12 +3243,13 @@ async function saveAdditions(tabId, pair, sourceId, title) {
 
 // A fact step tried once more when FS was slow (`timeout`: its tab not drawn, a busy
 // page), on the person's page loaded again with the tab in front, so no form of the
-// first try is left over; an addition only when it failed before its Save (`unsaved`),
-// so it can't be added twice. Tagging is safe to try again: a source tagged already is
-// left as it is.
+// first try is left over; an addition or an attach only when it failed before its Save
+// or Attach click (`unsaved`), so it can't be done twice. Tagging is safe to try again:
+// a source tagged already is left as it is.
+const ONCE_SAVED = new Set(['addFact', 'coupleFact', 'attach']);
 async function factStep(tabId, name, args, url = personDetailsUrl(args.pid)) {
   const answer = await step(tabId, name, args);
-  if (answer.ok || !answer.timeout || ((name === 'addFact' || name === 'coupleFact') && !answer.unsaved)) return answer;
+  if (answer.ok || !answer.timeout || (ONCE_SAVED.has(name) && !answer.unsaved)) return answer;
   log(t('{error} Trying once more, with the page loaded again.', { error: withDialog(answer) }), 'near');
   await navigate(tabId, url);
   return step(tabId, name, args);

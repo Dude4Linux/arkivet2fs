@@ -1549,7 +1549,7 @@ test('run(): an attach FS was slow to show the person for is tried once more on 
   const tries = {};
   const slow = (times) => ({ pid }) => {
     tries[pid] = (tries[pid] || 0) + 1;
-    return tries[pid] <= times ? { ok: false, timeout: true, dialog: 'Find Person ID Searching',
+    return tries[pid] <= times ? { ok: false, timeout: true, unsaved: true, dialog: 'Find Person ID Searching',
       error: 'FamilySearch did not show the person ' + pid + ' (is the ID right, and is the source not already attached?) in time.' } : { ok: true, tagged: { changed: [], notes: [] } };
   };
   const answers = (attach) => ({
@@ -1573,6 +1573,15 @@ test('run(): an attach FS was slow to show the person for is tried once more on 
   await second.win.run(true);
   assert.equal(twice.asked.filter(([name]) => name === 'attach').length, 4);
   assert.match(second.$('log').textContent, /Not attached to Lars \(TEST-LAR\): FamilySearch did not show the person TEST-LAR .* in time\. FamilySearch showed: "Find Person ID Searching"/);
+  // timed out after the Attach click (not `unsaved`): not tried again, since FS may have
+  // attached it, and a second try would only wait for a person FS no longer offers
+  let after = 0;
+  const late = fakeFs(answers(() => (++after === 1 ? { ok: false, timeout: true, error: 'FamilySearch did not show the attached source (the dialog stayed open) in time.' }
+    : { ok: true, tagged: { changed: [], notes: [] } })));
+  const third = withChristening(late.chrome);
+  await third.win.run(true);
+  assert.equal(late.asked.filter(([name]) => name === 'attach').length, 2);  // each of the two once
+  assert.doesNotMatch(third.$('log').textContent, /Trying once more/);
   assert.deepEqual(twice.tabs.closed, []);
 });
 
