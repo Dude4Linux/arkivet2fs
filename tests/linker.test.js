@@ -3171,3 +3171,40 @@ test('factAdditions(): a record of no parish places the residence and occupation
   delete none.fields['residence normalized'];
   assert.equal(additions(none).find(([fact]) => fact === 'Residence')[1].place, 'Engli, Norway');
 });
+
+// 1891, a town residence of ten households, opened on its first resident (a head of
+// another name) for the FS man who heads the last: his wife and children are paired
+// in his household, and the households between are hidden (bug: all one household,
+// the first resident paired as the FS man, his wife not paired, the households
+// before his shown)
+const RAGULF = {
+  pid: 'TEST-RAG', name: 'Ragulf Sigulf Alleiksen', gender: 'Male', birth: { date: '15 October 1850' },
+  families: [{
+    spouse: { pid: 'TEST-BER', name: 'Bergunn Olsdatter', lifespan: '1857-1930' },
+    children: [{ pid: 'TEST-DAG', name: 'Dagmund Ragulfsdatter', lifespan: '1886-1960' }, { pid: 'TEST-BIR', name: 'Birger Sigulf Alleiksen', lifespan: '1890-1970' }]
+  }]
+};
+test('suggestResidencePairs(): a town census of 1891 opened on another head; the FS man and his family in his own household', () => {
+  const r = record('census-1891-town');
+  const people = w.recordPeople(r);
+  const { pairs, why } = w.suggestResidencePairs(r, people, RAGULF, {}, true);
+  assert.deepEqual(byHousehold(people, pairs), {
+    'Ragulf Sigulf Alleiksen 9': 'TEST-RAG', 'Bergunn Alleiksen 9': 'TEST-BER',
+    'Dagmund Kjetil Alleiksen 9': 'TEST-DAG', 'Birger Sigulf Alleiksen 9': 'TEST-BIR'
+  });
+  const opened = people.find((p) => p.current);
+  assert.match(why[opened.key], /another given name; paired with Ragulf Sigulf Alleiksen instead/);
+});
+
+test('showPeople(): a town census of 1891; only the opened household and the FS family\'s are shown', async () => {
+  const chrome = { storage: { local: { async get() { return {}; } }, session: { async get() { return {}; } } } };
+  const win = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome, fast: true });
+  const state = value(win, 'state');
+  const r = win.extractRecord(fixtureDoc(win, 'da/census-1891-town.html'), fixtureUrl('da/census-1891-town.html'));
+  Object.assign(state, { record: r, people: win.recordPeople(r), fs: RAGULF, trusted: true });
+  await win.showPeople();
+  await state.residenceRead;
+  const shown = state.rows.filter((row) => !row.node.hidden).map((row) => row.person.household || 0);
+  assert.deepEqual(plain([...new Set(shown)]), [0, 9]);
+  assert.equal(win.document.getElementById('other-households').hidden, false);
+});

@@ -635,6 +635,10 @@ function suggestResidencePairs(record, people, fs, trees, trusted) {
     if (!age && year && y && Math.abs(y - year) > 3) return t('b. {year}, here b. about {here}', { year, here: y });
     if (sex && fsSex && sex.toLowerCase() !== fsSex.toLowerCase()) return t('{fs}, here {here}', { fs: t(fsSex).toLowerCase(), here: t(sex).toLowerCase() });
     if (fsNames.some((n) => patronymicClash(p.name, n))) return t('another patronymic');
+    // another given name altogether (the page of the residence's first resident
+    // opened for FS's man of another name), unless DA couldn't read it
+    const first = firstWord(stripNameVariants(p.name));
+    if (first && !unreadableWord(first) && !givenNameFit(p, fs)) return t('another given name');
     return '';
   };
   const anchor = people.find((p) => p.current);

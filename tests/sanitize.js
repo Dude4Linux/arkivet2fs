@@ -284,6 +284,8 @@ function decoded(text) {
 }
 const URL_ATTRS = new Set(['href', 'src', 'action', 'data-url', 'data-current', 'content', 'data-path']);
 function swapAttr(name, value) {
+  // the source's number, as in its link (/source/NNN)
+  if (name === 'data-sourceid' && /^\d+$/.test(value)) return fakeNumber(value);
   return URL_ATTRS.has(name) && /^\//.test(value) ? swap(fakeUrl(value)) : swap(value);
 }
 

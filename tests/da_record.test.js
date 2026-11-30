@@ -358,3 +358,13 @@ test('a clerk\'s abbreviation of a town in full, as the town was named then; the
   assert.match(notes, /\(.*Fhald \[Fredrikshald\].*\)/);
   assert.doesNotMatch(notes, /Fhald(?! \[)/);
 });
+
+test('a town census of 1891: each "Familiens overhode" starts a household, though only the first has a number', () => {
+  const r = record('census-1891-town');
+  // the open person's household: the head, a son and a servant
+  assert.deepEqual(r.people.map((p) => p.name), ['Klemet Leiulf Magulf (født Finsteinsen)', 'Magbrand Magleik Magulf', 'Odmund Finsteinsen']);
+  assert.equal(r.others.length, 9);
+  const last = r.others.at(-1);
+  assert.deepEqual(last.map((p) => p.name), ['Ragulf Sigulf Alleiksen', 'Bergunn Alleiksen', 'Dagmund Kjetil Alleiksen', 'Birger Sigulf Alleiksen']);
+  assert.deepEqual(r.others.map((h) => h[0].role), Array(9).fill('Familiens overhode'));
+});

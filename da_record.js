@@ -568,15 +568,19 @@ function extractRecord(document, pageUrl) {
   // resident with "H.no." set (usually, but not always, the "hp"; lodger households
   // have "1" too). In 1801 and 1865 every resident has one (01, 01, 02, ...), and a
   // household starts where it changes. When no resident has an H.no., each "hp"
-  // starts one. A household's first resident with no family position (1865 leaves
+  // starts one, and when only some have one, each head too. A household's first resident with no family position (1865 leaves
   // the head's empty) is its head.
   function censusHouseholds(people) {
     const hasHouseholdNo = people.some(function(p) { return p.householdNo; });
     const allHaveNo = people.every(function(p) { return p.householdNo; });
     let lastNo = '';
+    // a head by the family position: the code hp, 1891's "Familiens overhode"
+    const isHead = function(p) { return /^(hp\b|familiens overhode)/i.test(p.role || ''); };
     const startsHousehold = function(p) {
-      if (!hasHouseholdNo) return /^hp\b/i.test(p.role);
-      const starts = allHaveNo ? p.householdNo !== lastNo : !!p.householdNo;
+      if (!hasHouseholdNo) return isHead(p);
+      // a town census of 1891 numbers only the residence's first household ("1", the
+      // rest "000"): each head starts one too
+      const starts = allHaveNo ? p.householdNo !== lastNo : !!p.householdNo || isHead(p);
       lastNo = p.householdNo;
       return starts;
     };

@@ -425,6 +425,7 @@ function i18nTable() {
     'birth year {year}': ['fødselsår {year}', 'fødselsår {year}'],
     'patronymic': ['patronym', 'patronym'],
     'another patronymic': ['et annet patronym', 'eit anna patronym'],
+    'another given name': ['et annet fornavn', 'eit anna førenamn'],
     'b. {year}, here b. about {here}': ['f. {year}, her f. ca. {here}', 'f. {year}, her f. ca. {here}'],
     'age {age} on census day, here {here}': ['{age} år på tellingsdagen, her {here}', '{age} år på teljingsdagen, her {here}'],
     '{fs}, here {here}': ['{fs}, her {here}', '{fs}, her {here}'],
