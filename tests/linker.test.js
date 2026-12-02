@@ -1937,6 +1937,27 @@ test('factAdditions(): FS\'s birth and christening in a part of the town FS has 
   assert.equal(win.townOfYear('Østre Toten, Oppland, Norway', 1758), 'Østre Toten, Oppland, Norway');
 });
 
+test('factAdditions(): a christening at a church in a part of the town, the part by the town of the year (bug: "<church>, Ostre <town>, Ostfold, Norway" for 1805 offered as "…, Østre <town>, Østfold, Norway")', () => {
+  const { win, state } = checkedPage();
+  const c = record('baptism-1846');
+  const baptism = { ...c, county: 'Østfold', church: 'Halden Kirke', sourceTitle: 'Church book from Halden parish 1845-1856 (0101P)' };
+  const child = w.recordPeople(baptism).find((p) => p.current);
+  state.record = baptism;
+  // made up, as FS's users write a church in a parish of the town, without æ, ø, å
+  state.fs = { pid: 'TEST-OHK', name: child.name, occupations: [], altNames: [], residences: [],
+    christening: { date: '23 August 1846', place: 'Halden Kirke, Ostre Halden, Ostfold, Norway' } };
+  const christening = plain(win.factAdditions(child, baptism, { pid: 'TEST-OHK' })).find((a) => a.type === 'CHRISTENING');
+  assert.equal(christening.action, 'edit');
+  assert.equal(christening.value.place, 'Halden Kirke, Østre Fredrikshald, Smaalenene, Norway');
+  // the same in townOfYear(), also with the part's own name of the year read from FS
+  assert.equal(win.townOfYear('Halden Kirke, Østre Halden, Østfold, Norway', 1846), 'Halden Kirke, Østre Fredrikshald, Smaalenene, Norway');
+  value(win, 'partTimelines')['0101/østre halden'] = [
+    { from: 1880, to: 1918, name: 'Østre Halden, Fredrikshald, Smaalenene, Norway', kind: 'Lutheran Parish' }];
+  assert.equal(win.townOfYear('Halden Kirke, Østre Halden, Østfold, Norway', 1900), 'Halden Kirke, Østre Halden, Fredrikshald, Smaalenene, Norway');
+  // a church in a municipality of its own with a direction word stays
+  assert.equal(win.townOfYear('Hoff Kirke, Østre Toten, Oppland, Norway', 1846), 'Hoff Kirke, Østre Toten, Oppland, Norway');
+});
+
 test('factAdditions(): a marriage in the couple relationship, its town by the name of the year (bug: "Halden, Ostfold" for 1849 not offered a change)', () => {
   const { win, state } = checkedPage();
   const m = { ...record('marriage-bride'), county: 'Østfold', church: '', recordDate: '1849-11-11', sourceTitle: 'Church book from Halden parish 1845-1856 (0101P)' };

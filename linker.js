@@ -3625,21 +3625,8 @@ function townOfYear(place, year) {
   const code = townCode(place);
   if (code) return fsNameOfYear(code, year) || (TOWN_NAMES[code] ? townPlaceIn(code, year) : place);
   const parts = placeParts(place);
-  // a part of the town by a direction word, alone ("Østre Fredrikstad, Østfold, Norway"):
-  // FS's name of it in the year, else (FS has the part only in other years, or isn't read
-  // yet) the direction word kept before the town's name of the year ("Østre Fredrikstad,
-  // Smaalenene, Norway"): FS's users wrote it, and the record doesn't say it's wrong
-  const dir = parts.length >= 2 && parts.length <= 3 && placeDirection(parts[0]);
-  if (dir) {
-    const town = [dir.rest, ...parts.slice(1)].join(', ');
-    const of = townCode(town);
-    if (of && townPartIn(parts[0], of)) {
-      const named = partOfYear(of, parts[0], year);
-      if (named) return named;
-      const [first, ...rest] = placeParts(townOfYear(town, year));
-      return joined(dir.word + dir.sep + first, ...rest);
-    }
-  }
+  const part = townPartOfYear(parts, year);
+  if (part) return part;
   // a place in the town: the town, its county (none for Oslo) and Norway after it
   if (parts.length >= 3 && parts[parts.length - 1] === 'Norway') {
     for (const size of [3, 2]) {
@@ -3651,8 +3638,30 @@ function townOfYear(place, year) {
       const named = parts.length === size + 1 && townPartIn(parts[0], of) ? partOfYear(of, parts[0], year) : null;
       return named || joined(...parts.slice(0, -size), townOfYear(tail, year));
     }
+    // a place in a part of the town by a direction word (a church: "<church>, Østre
+    // Fredrikstad, Østfold, Norway"): the part renamed as alone
+    for (const size of [3, 2]) {
+      const named = parts.length > size && townPartOfYear(parts.slice(-size), year);
+      if (named) return joined(...parts.slice(0, -size), named);
+    }
   }
   return place;
+}
+// A part of a town by a direction word, alone in `parts` ("Østre Fredrikstad, Østfold,
+// Norway"), in `year`: FS's name of it in the year, else (FS has the part only in other
+// years, or isn't read yet) the direction word kept before the town's name of the year
+// ("Østre Fredrikstad, Smaalenene, Norway"): FS's users wrote it, and the record doesn't
+// say it's wrong. null for any other place.
+function townPartOfYear(parts, year) {
+  const dir = parts.length >= 2 && parts.length <= 3 && placeDirection(parts[0]);
+  if (!dir) return null;
+  const town = [dir.rest, ...parts.slice(1)].join(', ');
+  const of = townCode(town);
+  if (!of || !townPartIn(parts[0], of)) return null;
+  const named = partOfYear(of, parts[0], year);
+  if (named) return named;
+  const [first, ...rest] = placeParts(townOfYear(town, year));
+  return joined(dir.word + dir.sep + first, ...rest);
 }
 // The municipality or town that a place of it alone names (two or three parts, a county
 // the municipality's, now or then, by DA's tables, TOWN_NAMES or FS's names of it read
