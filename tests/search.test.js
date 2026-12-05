@@ -81,6 +81,9 @@ test("positionText(): a census's kin words with English in the English UI, as wr
   const en = page('en');
   assert.equal(en.positionText({ position: 'hans Søstersøn ug', type: 'Census' }), "hans Søstersøn [sister's son] ug");
   assert.equal(en.positionText({ position: 'Gmd.', type: 'Baptism' }), 'Gmd. [farmer]');
+  // a woman's "H." is Hustru, a wife; a man's left as written
+  assert.equal(en.positionText({ position: 'H.', type: 'Baptism', role: 'Mother', name: 'Guri Tollofsdatter' }), 'H. [wife]');
+  assert.equal(en.positionText({ position: 'H.', type: 'Baptism', role: 'Father', name: 'Pehr Aslaksen' }), 'H.');
   assert.equal(en.positionText({ position: 'hans Søstersøn', type: 'Baptism' }), 'hans Søstersøn');
   assert.equal(page('nb').positionText({ position: 'hans Søstersøn ug', type: 'Census' }), 'hans Søstersøn ug');
 });

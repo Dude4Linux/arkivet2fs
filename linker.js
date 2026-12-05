@@ -1058,7 +1058,7 @@ function recordFacts(person, record) {
   } else if (person.residence) {
     facts.Residence = { text: joined(recorded && recorded.year, townInFull(person.residence) || person.residence), year: recorded && recorded.year };
   }
-  const occupation = occupationOf(person.position, type === 'marriage');
+  const occupation = occupationOf(person.position, type === 'marriage', recordSex(person, record) === 'Female');
   if (occupation) facts.Occupation = { text: occupation };
   return facts;
 }
@@ -1079,9 +1079,10 @@ const KIN_ABBREVIATION = '(?:d\\.? ?b|p\\.? ?b|b|s|d|dr|dtr|dat|hustr)';
 // also stands where the position would, and DA can read it "Corp."; not elsewhere,
 // where "Corp." is a corporal
 const MARRIED_WORD = /^(?:cop|copul|copulerede?|copuleret|copulert|copulirt|corp)$/u;
-function occupationOf(position, marriage = false) {
+function occupationOf(position, marriage = false, woman = false) {
   const text = asInSource(position).replace(/^(?:u?gift)\s+(?=\S)/iu, '').trim();
-  const bare = text.replace(/[.,;:]+$/u, '').replace(/\s+/g, ' ').toLowerCase();
+  // a woman's "H." is Hustru, a wife (da_record.js wifePosition())
+  const bare = (wifePosition(text, woman) || text).replace(/[.,;:]+$/u, '').replace(/\s+/g, ' ').toLowerCase();
   const kin = new RegExp('^(?:hj\\. ?|(?:hjemmev\\.?|hjemmeværende|' + REFERRING + '|\\p{L}+s) )?' + KIN_WORD + '$', 'iu');
   const relation = new RegExp('(?:^|\\s)\\p{L}+s\\s+(?:' + KIN_WORD + '|' + KIN_ABBREVIATION + ')$', 'iu');
   return !bare || kin.test(bare) || relation.test(bare) || (marriage && MARRIED_WORD.test(bare)) ? '' : text;

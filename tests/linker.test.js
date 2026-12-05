@@ -1070,6 +1070,16 @@ test('recordFacts(): a family word or marital status in the occupation is no occ
   for (const work of ['Husmandskone', 'Tjenestepige', 'Skipperenke', 'Husmoder', 'Opholdes af sønnen']) assert.equal(occupation(work), work);
 });
 
+test('a woman\'s "H." is Hustru, no occupation; a man\'s "H." is left as his (bug: a mother\'s "H." offered as an occupation)', () => {
+  const r = record('baptism-1816');
+  const mother = { ...r.people.find((p) => p.role === 'mor'), position: 'H.' };
+  const father = { ...r.people.find((p) => p.role === 'far'), position: 'H.' };
+  assert.equal(w.recordFacts(mother, r).Occupation, undefined);
+  assert.equal(w.recordFacts(father, r).Occupation.text, 'H.');
+  assert.equal(w.occupationOf('H.', false, true), '');
+  assert.equal(w.occupationOf('H', false, true), 'H');  // no point: not the abbreviation
+});
+
 // Bug: an unnamed child's "Serg. Halvor Larsens D.B." (the sergeant's boy child) was
 // offered as the child's occupation; it is the child's relation to the father, whose
 // own row has the occupation

@@ -146,6 +146,28 @@ function expandAbbreviations(text, more = []) {
   return out;
 }
 
+// A woman's position starting "H.", as church books write a wife ("H.", "H. af Lars
+// Olsen"): the position with Hustru in full; '' for any other, also a man's "H.", which
+// can be another word. `woman`: whether she is one (womanInRecord(), linker.js recordSex()).
+function wifePosition(position, woman) {
+  const text = String(position || '').trim();
+  return woman && /^H\.(?=[\s,;]|$)/.test(text) ? 'Hustru' + text.slice(2) : '';
+}
+// A position with English after the words known (expandAbbreviations()), a woman's
+// "H." as "H. [wife]"
+function positionInEnglish(position, woman, more) {
+  return wifePosition(position, woman) ? 'H. [wife]' + expandAbbreviations(String(position).trim().slice(2), more)
+    : expandAbbreviations(position, more);
+}
+// Whether a church book's person is a woman: by her role (mother, bride, wife, widow)
+// or her patronymic (-datter; not a word DA starred, the transcriber's); the role DA's
+// or in English (a search hit's)
+function womanInRecord(person) {
+  if (/^(mor|moder|brud|brur|hustru|kone|enke|mother|bride|wife|widow)$/i.test(person.role || '')) return true;
+  return stripNameVariants(person.name || '').split(/\s+/).slice(1)
+    .some(function(w) { return !w.endsWith('*') && patronymicSex(w) === 'Female'; });
+}
+
 // A town as clerks abbreviated it in emigrant protocols and moving lists, in full, as
 // the town was named then: "Fhald" is Fredrikshald (Halden since 1928), "Thjem"
 // Trondhjem. Only a place that is the abbreviation alone, a point after it or not;
@@ -871,6 +893,13 @@ function extractRecord(document, pageUrl) {
       });
       const merged = new Set();
       const names = noteNames(fields);
+      // a woman by her Gender field, else her role or patronymic: her "H." is a wife's
+      const own = function(label) {
+        const field = fields.find(function(f) { return f.label.toLowerCase() === label; });
+        return field ? field.value : '';
+      };
+      const woman = /^[kf]$/i.test(own('gender')) || (!own('gender') &&
+        womanInRecord({ role: own('role'), name: [own('given name') || own('first name'), own('last name')].join(' ') }));
       const values = fields.map(function(field, i) {
         if (names && i in names) return names[i];
         const m = field.label.match(/^date of (.+)$/i);
@@ -886,6 +915,7 @@ function extractRecord(document, pageUrl) {
           const full = fromRecord(field.value);
           if (full) return full;
         }
+        if (/^(position|occupation)$/i.test(field.label)) return positionInEnglish(field.value, woman);
         return noteValue(field.label, field.value);
       });
       fields.forEach(function(field, i) {
@@ -941,7 +971,7 @@ function extractRecord(document, pageUrl) {
         .replace(/(\S*\?\?\S*)/g, '$1 [illegible]');
       let line = role + ': ' + name + (person.primary ? ' *' : '');
       const details = [];
-      if (person.position) details.push(expandAbbreviations(person.position));
+      if (person.position) details.push(positionInEnglish(person.position, womanInRecord(person)));
       // Censuses give a birth year or an age ("35", "3 m"), 1910 a full date, church books a year
       const born = fullBirthDate(person.birthYear);
       if (born) {

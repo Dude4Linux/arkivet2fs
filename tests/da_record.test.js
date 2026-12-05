@@ -141,6 +141,35 @@ test('a census of 1900: coded positions, and the other household at the residenc
   assert.match(r.notes, /Skogvogter, Dagarbeider \[day labourer\] ved Gaardsbr\./);
 });
 
+test('a woman\'s "H." is Hustru, a wife; a man\'s is left as written (bug: a mother\'s "H." not recognized)', () => {
+  const file = 'da/baptism-1816.html';
+  const doc = fixtureDoc(w, file);
+  // the mother's and the father's Position fields, in the order of the people
+  const positions = [...doc.querySelectorAll('#collapse-section-0 .data-item .ssp-semibold')]
+    .filter((el) => /Position:/.test(el.previousElementSibling?.textContent || ''));
+  const set = (role, text) => positions.find((el) => el.closest('.data-item').textContent.includes(role)).textContent = text;
+  set('mor', 'H.');
+  set('far', 'H.');
+  const notes = w.extractRecord(doc, fixtureUrl(file)).notes;
+  assert.match(notes, /Mother: Guri Tollofsdatter \(H\. \[wife\]\)/);
+  assert.match(notes, /Father: Pehr Aslaksen \* \(H\.\)/);
+  // the open person's own Position field, a woman by her Gender field
+  const own = fixtureDoc(w, file);
+  const field = (label) => [...own.querySelectorAll('.ssp-semibold')].find((el) => el.previousElementSibling?.textContent.trim() === label);
+  field('Position:').textContent = 'H.';
+  assert.match(w.extractRecord(own, fixtureUrl(file)).notes, /^Position: H\.$/m);  // Gender: m
+  field('Gender:').textContent = 'k';
+  assert.match(w.extractRecord(own, fixtureUrl(file)).notes, /^Position: H\. \[wife\]$/m);
+  assert.equal(w.positionInEnglish('H. af Lars Olsen', true), 'H. [wife] af Lars Olsen');
+  assert.equal(w.positionInEnglish('Huusmand', true), w.expandAbbreviations('Huusmand'));  // not an H. of its own
+  // a woman by her role or her patronymic
+  assert.equal(w.womanInRecord({ role: 'mor', name: 'Guri Tollofsdatter' }), true);
+  assert.equal(w.womanInRecord({ role: 'fadder', name: 'Guri Tollofsdatter' }), true);
+  assert.equal(w.womanInRecord({ role: 'Mother', name: 'Guri' }), true);  // a search hit's
+  assert.equal(w.womanInRecord({ role: 'fadder', name: 'Pehr Aslaksen' }), false);
+  assert.equal(w.womanInRecord({ role: 'barn', name: '!! Halvorsd.*' }), false);  // the transcriber's guess
+});
+
 test('a census position\'s "Barn" is a child, "Børn" children', () => {
   const file = 'da/census-1801-son.html';
   const doc = fixtureDoc(w, file);
