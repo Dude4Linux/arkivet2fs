@@ -1367,6 +1367,25 @@ test('mergePlace(): the clerk\'s spelling of FS\'s municipality is that place, n
   assert.equal(w.mergePlace('Chsand', 'Kristiansand, Vest-Agder, Norway', c, false, true), 'Kristiansand, Vest-Agder, Norway');
 });
 
+test('a residence, church or place of death in the clerk\'s spelling of the parish is the parish, not a farm in it (bug: "Ringsager, Ringsaker, …")', () => {
+  const c = record('census-1865');
+  const parish = 'Ringsaker, Hedmark, Norway';
+  assert.equal(w.namesPlace('Ringsager', parish), true);
+  assert.equal(w.namesPlace('Vaage', 'Vågå, Oppland, Norway'), true);  // another name, as placeIn()
+  assert.equal(w.namesPlace('Ringstad', parish), false);  // a farm
+  assert.equal(w.namesPlace('Lomen', 'Lom, Oppland, Norway'), false);
+  // two municipalities one consonant apart are two places
+  assert.equal(w.placeSpelling('Larvik', 'Narvik'), true);
+  assert.equal(w.namesPlace('Larvik', 'Narvik, Nordland, Norway'), false);
+  assert.equal(w.namesPlace('Vestre Gausdal', 'Østre Gausdal, Oppland, Norway'), false);
+  assert.equal(w.mergePlace('Larvik', 'Narvik, Nordland, Norway', c, false, true), 'Larvik, Vestfold, Norway');
+  const home = w.homePlace('Ringsager', { name: 'Lars Halvorsen' }, c, parish);
+  assert.equal(home.census, parish);
+  assert.equal(home.place, parish);
+  // a farm in it stays a farm
+  assert.equal(w.homePlace('Ringstad', { name: 'Lars Halvorsen' }, c, parish).census, 'Ringstad, ' + parish);
+});
+
 test('a direction word before the record\'s place names it more closely; FS\'s spelling without Norwegian letters is given them (report #11)', () => {
   const c = record('census-1865');
   // FS's "Ostre Moss" (the east part of the town) is in the record's Moss

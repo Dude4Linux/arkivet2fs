@@ -1252,6 +1252,14 @@ function placeIn(name, fsText) {
     return named(p) || Boolean(d && named(d.rest));
   });
 }
+// Whether FS's place names the record's (placeIn()), or has a part the record's is
+// a clerk's spelling of ("Ringsager" for Ringsaker, placeSpelling()): that place, not
+// a farm to put before it. Never a municipality of DA's own name: placeSpelling()
+// takes Larvik for Narvik and Vestre for Østre Gausdal.
+function namesPlace(name, fsText) {
+  if (placeIn(name, fsText)) return true;
+  return !municipalityCodes(name).length && String(fsText || '').split(',').some((part) => placeSpelling(name, part.trim()));
+}
 // A place's parts joined by ", " ("Vågå,Oppland,Norway" → "Vågå, Oppland, Norway")
 const placeText = (place) => String(place || '').split(',').map((p) => p.trim()).filter(Boolean).join(', ');
 // A place DA gives as one name written twice, perhaps with a letter after it
@@ -1277,11 +1285,9 @@ function mergePlace(daPlace, fsText, record, weak, elsewhere, within, suggested)
   const name = cleanPlace(daPlace);
   if (!name) return has;
   if (!has) return suggested || fsPlace(name, record, elsewhere);
-  if (weak || placeIn(name, has)) return has;
+  if (weak || namesPlace(name, has)) return has;
   if (!fsMunicipality(name, record, elsewhere)) {
     const parts = has.split(',').map((x) => x.trim());
-    // the clerk's spelling of a place FS names ("Ringsager" for Ringsaker), not a farm in it
-    if (parts.some((part) => placeSpelling(name, part))) return has;
     const municipal = parts.length <= 3 && parts[parts.length - 1] === 'Norway';
     return municipal && (!within || placeIn(within, has)) ? joined(name, has) : has;
   }
@@ -1340,7 +1346,7 @@ function churchPlace(record) {
   const parish = parishPlace(record);
   const church = cleanPlace(record.church);
   // the parish by the name FS has for it: a town's parish (one of Oslo's) is the town
-  if (!church || placeIn(church, parish)) return { name: parish.split(',')[0].trim() || recordPlace(record), place: parish };
+  if (!church || namesPlace(church, parish)) return { name: parish.split(',')[0].trim() || recordPlace(record), place: parish };
   return { name: church, place: fsMunicipality(church, record) || joined(church, parish) };
 }
 
@@ -1446,7 +1452,7 @@ function otherName(person, record, full, name) {
 // consonants), another name a farm in it;
 // else the residence in Norway. `census`: a census's residence, always in the parish.
 function homePlace(home, person, record, parish) {
-  const census = home && !placeIn(home, parish) ? joined(home, parish) : parish;
+  const census = home && !namesPlace(home, parish) ? joined(home, parish) : parish;
   if (!home) return { place: parish, census };
   const town = fsMunicipality(home, record);
   if (town) return { place: town, census };
@@ -1457,7 +1463,7 @@ function homePlace(home, person, record, parish) {
     ? cleanPlace(fields['residence normalized']) : '';
   const municipality = normalized && fsMunicipality(normalized, record, true);
   if (!municipality) return { place: fsPlace(home, record, true), census };
-  const same = placeIn(home, municipality) || skeleton(home) === skeleton(normalized);
+  const same = namesPlace(home, municipality) || skeleton(home) === skeleton(normalized);
   return { place: same ? municipality : joined(home, municipality), census };
 }
 
@@ -1504,7 +1510,7 @@ function factAdditions(person, record, tree, name, opts = {}) {
   const church = churchPlace(record);
   const parish = parishPlace(record);
   const died = deathFarm(person, record);
-  const diedAt = died && !placeIn(died, parish) ? joined(died, parish) : parish;
+  const diedAt = died && !namesPlace(died, parish) ? joined(died, parish) : parish;
   const bornAt = da.Birth && cleanPlace(da.Birth.place);
   // a birth farm FS has no place for: in the parish when he died on the same farm
   const bornSuggested = bornAt && !fsMunicipality(bornAt, record, true) && died && sameFarm(bornAt, died) ? diedAt : '';
