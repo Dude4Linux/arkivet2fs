@@ -1334,6 +1334,22 @@ test('mergePlace(): FS\'s when it names the record\'s place, else the record\'s 
   assert.equal(w.cleanPlace('1029P Audnedal'), 'Audnedal');
 });
 
+test('mergePlace(): the clerk\'s spelling of FS\'s municipality is that place, not a farm put before it (report: a birthplace offered as "<spelling>, <municipality>")', () => {
+  const c = record('census-1865');
+  assert.equal(w.fsMunicipality('Ringsager', c, true), '');  // not in DA's tables
+  assert.equal(w.mergePlace('Ringsager', 'Ringsaker, Hedmark, Norway', c, false, true), 'Ringsaker, Hedmark, Norway');
+  assert.equal(w.placeSpelling('Ringsager', 'Ringsaker'), true);  // one consonant changed
+  assert.equal(w.placeSpelling('Ringsalker', 'Ringsaker'), true);  // one added
+  assert.equal(w.placeSpelling('Ringsaer', 'Ringsaker'), true);  // one left out
+  // a farm whose name differs by more is a farm in it
+  assert.equal(w.placeSpelling('Ringstad', 'Ringsaker'), false);
+  assert.equal(w.mergePlace('Ringstad', 'Ringsaker, Hedmark, Norway', c, false, true), 'Ringstad, Ringsaker, Hedmark, Norway');
+  assert.equal(w.mergePlace('Bakken', 'Vågå, Oppland, Norway', c), 'Bakken, Vågå, Oppland, Norway');
+  // short names say too little: Lomen is a farm in Lom
+  assert.equal(w.placeSpelling('Lomen', 'Lom'), false);
+  assert.equal(w.placeSpelling('Vågåmo', 'Vågå'), false);
+});
+
 test('a direction word before the record\'s place names it more closely; FS\'s spelling without Norwegian letters is given them (report #11)', () => {
   const c = record('census-1865');
   // FS's "Ostre Moss" (the east part of the town) is in the record's Moss

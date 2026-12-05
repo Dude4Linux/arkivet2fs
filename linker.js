@@ -1280,10 +1280,26 @@ function mergePlace(daPlace, fsText, record, weak, elsewhere, within, suggested)
   if (weak || placeIn(name, has)) return has;
   if (!fsMunicipality(name, record, elsewhere)) {
     const parts = has.split(',').map((x) => x.trim());
+    // the clerk's spelling of a place FS names ("Ringsager" for Ringsaker), not a farm in it
+    if (parts.some((part) => placeSpelling(name, part))) return has;
     const municipal = parts.length <= 3 && parts[parts.length - 1] === 'Norway';
     return municipal && (!within || placeIn(within, has)) ? joined(name, has) : has;
   }
   return fsPlace(name, record, elsewhere);
+}
+
+// Whether a place DA writes is a clerk's spelling of a place of FS's: the same consonants
+// but for one (one changed, added or left out: "Ringsager" for Ringsaker), both of four
+// or more, and the two words alike (Jaro-Winkler 0.85; a farm "Ringstad" in Ringsaker
+// differs by two and stays a farm)
+function placeSpelling(a, b) {
+  const x = skeleton(a), y = skeleton(b);
+  if (x.length < 4 || y.length < 4 || Math.abs(x.length - y.length) > 1 || jaroWinkler(a, b) < 0.85) return false;
+  if (x === y) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  let i = 0;
+  while (i < short.length && short[i] === long[i]) i++;
+  return short.slice(i + (short.length === long.length ? 1 : 0)) === long.slice(i + 1);
 }
 
 // Whether two farm names are one farm in two spellings: the same consonants, with d
