@@ -1348,6 +1348,8 @@ test('mergePlace(): the clerk\'s spelling of FS\'s municipality is that place, n
   // short names say too little: Lomen is a farm in Lom
   assert.equal(w.placeSpelling('Lomen', 'Lom'), false);
   assert.equal(w.placeSpelling('Vågåmo', 'Vågå'), false);
+  // a clerk's abbreviation of the town is the town (bug: "Chsand" put before Kristiansand as a farm)
+  assert.equal(w.mergePlace('Chsand', 'Kristiansand, Vest-Agder, Norway', c, false, true), 'Kristiansand, Vest-Agder, Norway');
 });
 
 test('a direction word before the record\'s place names it more closely; FS\'s spelling without Norwegian letters is given them (report #11)', () => {

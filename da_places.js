@@ -318,8 +318,8 @@ const PLACE_ALIASES = [
   // Towns as clerks abbreviated them (emigrant protocols, moving lists)
   ['fredrikstad', 'frederikstad', 'fr.stad', 'frstad', 'fstad'],
   ['halden', 'fredrikshald', 'frederikshald', 'fr.hald', 'frhald', 'fhald'],
-  ['kristiansand', 'christianssand', 'christiansand', 'chr.sand', 'kr.sand'],
-  ['kristiansund', 'christianssund', 'christiansund', 'chr.sund', 'kr.sund'],
+  ['kristiansand', 'christianssand', 'christiansand', 'chr.sand', 'chsand', 'kr.sand'],
+  ['kristiansund', 'christianssund', 'christiansund', 'chr.sund', 'chsund', 'kr.sund'],
   ['vest-agder', 'lister og mandal'],
   ['aust-agder', 'nedenes'],
   ['buskerud', 'buskeruds'],

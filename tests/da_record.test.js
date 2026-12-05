@@ -343,6 +343,8 @@ test('a clerk\'s abbreviation of a town in full, as the town was named then; the
   assert.equal(w.townInFull('Fr.hald.'), 'Fredrikshald');
   assert.equal(w.townInFull('Thjem'), 'Trondhjem');
   assert.equal(w.townInFull('Chra.'), 'Christiania');
+  assert.equal(w.townInFull('Chsand'), 'Christianssand');  // bug: taken for a farm in Kristiansand
+  assert.equal(w.townInFull('Chsund'), 'Christianssund');
   assert.equal(w.townInFull('Vaage'), '');
   assert.equal(w.townInFull('Fhald gaard'), '');  // only the abbreviation alone
   assert.equal(w.placeWithTown('Fhald'), 'Fhald [Fredrikshald]');

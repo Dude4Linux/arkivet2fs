@@ -9,11 +9,14 @@
 // A patronymic's ending: a genitive s and -sen/-søn/-son, -datter/-dotter or the church
 // books' abbreviations of it (-daatter, -dattr., -datt., -datr., -dat., -dtr., -dr.,
 // -d:r, -d.: Johannesdat. is Johannesdatter); -datter, -dotter and -dtr. also without
-// the s, after two letters or more ("Knutdatter"; not the word "Datter"). The match's
+// the s, after two letters or more ("Knutdatter"; not the word "Datter"); a man's with
+// a genitive s after it, as church books name a father ("Lars Olsens Enke"). The match's
 // [1] is the s ('' without), [2] the ending; null for a word that isn't one.
 function patronymicMatch(word) {
   const w = String(word || '');
   return w.match(/(s)(en|øn|on|datter|dotter|daatter|dattr\.?|datt\.?|datr\.?|dat\.?|dtr\.?|dr\.?|d:r\.?|d\.?)$/i)
+    // the genitive of a man's patronymic, as church books write a father ("Lars Olsens")
+    || w.match(/(s)(en|øn|on)(?=s$)/i)
     || w.match(/(?<=\p{L}{2})()(datter|dotter|daatter|dtr\.?)$/iu);
 }
 function isPatronymic(word) { return Boolean(patronymicMatch(word)); }

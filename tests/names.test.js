@@ -12,7 +12,8 @@ const w = load(['names.js']);  // alone: it uses no other file (injected into DA
 
 test('isPatronymic(): -sen/-søn/-son, -datter/-dotter and the church books\' abbreviations', () => {
   for (const word of ['Halvorsen', 'Larssøn', 'Olson', 'Larsdatter', 'Olsdotter', 'Olsdaatter', 'Larsdattr.', 'Larsdatt.',
-    'Larsdatr', 'Larsdat.', 'Larsdtr.', 'Olsdtr', 'Olsdr.', 'Pedersd:r', 'Halvorsd.', 'Halvorsd', 'Knutdatter', 'Knutdtr.']) {
+    'Larsdatr', 'Larsdat.', 'Larsdtr.', 'Olsdtr', 'Olsdr.', 'Pedersd:r', 'Halvorsd.', 'Halvorsd', 'Knutdatter', 'Knutdtr.',
+    'Halvorsens', 'Olsøns']) {
     assert.ok(w.isPatronymic(word), word);
   }
   for (const word of ['Lindeman', 'Moen', 'Even', 'Datter', 'Jon', 'Halvorsrud', '', null]) assert.ok(!w.isPatronymic(word), String(word));
@@ -31,6 +32,12 @@ test('patronymicBase(), patronymicStem(), patronymicSex(): the father\'s name, t
   assert.equal(w.patronymicSex('Larsdat.'), 'Female');
   assert.equal(w.patronymicSex('Halvorsd.'), 'Female');
   assert.equal(w.patronymicSex('Moen'), '');
+  // a man's patronymic in the genitive, as church books name a father (bug: "Lars Halvorsens
+  // Bakken" read as given names "Lars Halvorsens", surname "Bakken")
+  assert.equal(w.patronymicBase('Halvorsens'), 'Halvor');
+  assert.equal(w.patronymicStem('Halvorsens'), 'Halvors');
+  assert.equal(w.patronymicSex('Halvorsens'), 'Male');
+  assert.deepEqual(plain(w.splitName('Lars Halvorsens Bakken')), { given: 'Lars', surname: 'Halvorsens', rest: 'Bakken' });
 });
 
 test('nameWords(), splitName(): the patronymic is the surname, a hyphen after it splits the farm off', () => {

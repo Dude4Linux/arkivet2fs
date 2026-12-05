@@ -155,8 +155,8 @@ function townInFull(place) {
   const towns = {
     'fhald': 'Fredrikshald', 'fr.hald': 'Fredrikshald', 'frhald': 'Fredrikshald',
     'fstad': 'Fredrikstad', 'fr.stad': 'Fredrikstad', 'frstad': 'Fredrikstad',
-    'chr.sand': 'Christianssand', 'kr.sand': 'Kristiansand',
-    'chr.sund': 'Christianssund', 'kr.sund': 'Kristiansund',
+    'chr.sand': 'Christianssand', 'chsand': 'Christianssand', 'kr.sand': 'Kristiansand',
+    'chr.sund': 'Christianssund', 'chsund': 'Christianssund', 'kr.sund': 'Kristiansund',
     'chra': 'Christiania', 'chria': 'Christiania', 'chrania': 'Christiania', 'kria': 'Kristiania',
     'thjem': 'Trondhjem'
   };
