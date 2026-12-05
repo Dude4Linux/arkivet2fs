@@ -400,10 +400,15 @@ if (!window.__arkivet2fsAttach) {
   // failure before the Attach click is `unsaved`: only then can it be tried again
   // without the attach having gone through; after it, FS may have attached it.
   async function attach({ sourceId, title, pid, reason, tags, residence }) {
-    const { reasonField, shown } = await findForAttach({ sourceId, title, pid }).catch((e) => { throw unsaved(e); });
+    const { reasonField, shown, already } = await findForAttach({ sourceId, title, pid }).catch((e) => { throw unsaved(e); });
+    if (already) return { ok: true, already: true };
     setValue(reasonField, reason);
     await sleep(300);
-    byTestId('reason-to-attach-attach-button').click();
+    const button = await waitFor(() => byTestId('reason-to-attach-attach-button'), 'the Attach button', 10000).catch((e) => {
+      byTestId('reason-to-attach-cancel-button')?.click();
+      throw unsaved(e);
+    });
+    button.click();
     await waitGone(() => byTestId('reason-to-attach-attach-button'), 'the attached source (the dialog stayed open)');
     // FS may offer the tags right away: set them there
     await sleep(1500);
@@ -414,9 +419,23 @@ if (!window.__arkivet2fsAttach) {
     }
     return { ok: true, person: shown };
   }
-  // The Attach dialog of the source's row with the person found by PID: {reasonField, shown}
+  // FS's answer to Find for a person who has the source: "This source is already
+  // attached to this person." and OK (seen 2026-12-04), in place of the reason field
+  const alreadyAttached = () => byTestId('reason-to-attach-already-attached-ok-button') ||
+    [...document.querySelectorAll('[role="dialog"]')].filter((d) => /already attached/i.test(d.textContent))
+      .flatMap((d) => [...d.querySelectorAll('button')]).find((b) => /^ok$/i.test(clean(b.textContent))) || null;
+  // An Attach dialog an earlier step left at its reason or "already attached" step
+  function leftoverAttachDialog() {
+    const ok = alreadyAttached();
+    if (ok) ok.click();
+    byTestId('reason-to-attach-cancel-button')?.click();
+  }
+
+  // The Attach dialog of the source's row with the person found by PID: {reasonField,
+  // shown}, or {already: true} when FS says the person has the source (OK clicked)
   async function findForAttach({ sourceId, title, pid }) {
     checkSourceBox();
+    leftoverAttachDialog();
     (await rowAttachButton(sourceId, title)).click();
     const tab = await waitFor(() => byTestId('find-options-by-id-tab'), 'the Attach dialog');
     tab.click();
@@ -433,7 +452,7 @@ if (!window.__arkivet2fsAttach) {
     // the next attach doesn't meet it, and what it showed goes with the error.
     let reasonField;
     try {
-      reasonField = await waitFor(() => document.querySelector('textarea[data-testid="reason-to-attach-reason-field"]'),
+      reasonField = await waitFor(() => document.querySelector('textarea[data-testid="reason-to-attach-reason-field"]') || alreadyAttached(),
         'the person ' + pid + ' (is the ID right, and is the source not already attached?)', ATTACH_WAIT_MS);
     } catch (e) {
       const dialog = attachDialog();
@@ -446,6 +465,11 @@ if (!window.__arkivet2fsAttach) {
         closeAttachDialog(dialog);
       }
       throw e;
+    }
+    if (!reasonField.matches('textarea')) {
+      reasonField.click();
+      await waitGone(alreadyAttached, 'FamilySearch\'s "already attached" dialog', 5000).catch(() => {});
+      return { already: true };
     }
     const person = byTestId('reason-to-attach-person');
     const shown = person ? clean(person.textContent) : '';

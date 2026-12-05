@@ -1606,6 +1606,25 @@ test('run(): an attach FS was slow to show the person for is tried once more on 
   assert.deepEqual(twice.tabs.closed, []);
 });
 
+test('run(): a person FS says has the source already, though the SourceBox check listed no one, is left as it is and gets the facts (report: attaches waited out FS\'s "already attached")', async () => {
+  const { chrome, asked, tabs } = fakeFs({
+    findSource: () => ({ ok: true, sources: [] }),
+    createSource: () => ({ ok: true, sourceId: 'TEST-S05', missing: [] }),
+    attach: () => ({ ok: true, already: true }),
+    addFact: () => ({ ok: true, fields: [], shown: 'Christening 23 August 1846 Vågå' }),
+    tagFact: () => ({ ok: true })
+  });
+  const { win, $ } = withChristening(chrome);
+  await win.run(true);
+  const log = $('log').textContent;
+  assert.match(log, /Lars \(TEST-LAR\) already has this source on FamilySearch; left as it is\./);
+  assert.doesNotMatch(log, /Not attached|Nothing added/);
+  assert.equal(asked.filter(([name]) => name === 'attach').length, 2);  // not tried again
+  assert.deepEqual(plain(asked.map(([name]) => name)).slice(-2), ['addFact', 'tagFact']);
+  assert.ok(!asked.some(([name]) => name === 'tag'));  // their tags stay as they are
+  assert.deepEqual(tabs.closed, [2]);
+});
+
 test('run(): a fact FS has by now (saved by an earlier run) is not saved again, only tagged; the rows learn it', async () => {
   const { chrome, asked, tabs } = fakeFs({
     findSource: () => ({ ok: true, sources: [] }),

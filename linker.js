@@ -3478,6 +3478,12 @@ async function run(attach) {
         // FS slow to find the person (a busy day): tried once more on the SourceBox loaded again
         const result = await factStep(tabId, 'attach', { sourceId, title: source.title, pid: pair.pid, reason: pair.reason, tags: pair.tags, residence: pair.residence }, SOURCEBOX_URL);
         if (!result.ok) { log(t('Not attached to {name} ({pid}): {error}', { name: pair.label, pid: pair.pid, error: withDialog(result) }), 'bad'); continue; }
+        // FS says so, though the Attached To page read before didn't list them: left as it is
+        if (result.already) {
+          log(t('{name} ({pid}) already has this source on FamilySearch; left as it is.', { name: pair.label, pid: pair.pid }), 'ok');
+          persons.push({ pid: pair.pid, name: pair.label });
+          continue;
+        }
         log(t('Attached to {name} ({pid}).', { name: pair.label, pid: pair.pid }), 'ok');
         persons.push({ pid: pair.pid, name: pair.label });
         // Tagged in FS's own dialog after attaching, or later on the Sources tab

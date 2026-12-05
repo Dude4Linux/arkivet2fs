@@ -219,6 +219,59 @@ test('attach(): FS not showing the person in time closes the Attach dialog, with
   assert.equal(w.document.querySelector('[role="dialog"]'), null);
 });
 
+// FS's Attach dialog of a row: Find by ID, then for `pid` the reason step, or for
+// one who has the source FS's "already attached" and OK (seen 2026-12-04); `noButton`:
+// a reason step without its Attach button
+function attachDialogPage(already, { noButton = false } = {}) {
+  const page = attachPage('https://www.familysearch.org/en/tree/sources/sourceBox', row('TEST-S01', TITLE), { clock: true });
+  const d = page.w.document;
+  const did = { attached: false, ok: false, cancelled: false };
+  d.querySelector('[data-testid="row-TEST-S01-attach-button"]').addEventListener('click', () => {
+    const box = d.createElement('div');
+    box.setAttribute('role', 'dialog');
+    box.innerHTML = '<button data-testid="find-options-by-id-tab">Find by ID</button><input data-testid="find-options-id-field">' +
+      '<button data-testid="find-options-by-id-next-button">Find</button>';
+    d.body.append(box);
+    box.querySelector('[data-testid="find-options-by-id-next-button"]').addEventListener('click', () => {
+      const pid = box.querySelector('input').value;
+      box.innerHTML = already.includes(pid)
+        ? `<h2>Attach Source</h2><p>${pid}</p><p>This source is already attached to this person.</p><button>OK</button>`
+        : `<div data-testid="reason-to-attach-person">Lars Halvorsen ${pid}</div><textarea data-testid="reason-to-attach-reason-field"></textarea>` +
+          '<button data-testid="reason-to-attach-cancel-button">Cancel</button>' + (noButton ? '' : '<button data-testid="reason-to-attach-attach-button">Attach</button>');
+      for (const b of box.querySelectorAll('button')) {
+        b.addEventListener('click', () => {
+          const what = { OK: 'ok', Cancel: 'cancelled', Attach: 'attached' }[b.textContent];
+          if (what) { did[what] = true; box.remove(); }
+        });
+      }
+    });
+  });
+  return { ...page, did };
+}
+
+test('attach(): a person FS says has the source already is answered as such at once, FS\'s dialog closed (report: 45 s waited for a reason field, the dialog left open)', async () => {
+  const { w, step, did } = attachDialogPage(['TEST-LAR']);
+  const answer = await step('attach', { sourceId: 'TEST-S01', title: TITLE, pid: 'TEST-LAR', reason: 'Baptism' });
+  assert.deepEqual(plain(answer), { ok: true, already: true });
+  assert.deepEqual([did.ok, did.attached], [true, false]);
+  assert.equal(w.document.querySelector('[role="dialog"]'), null);
+  // the next person is attached as usual
+  const next = await step('attach', { sourceId: 'TEST-S01', title: TITLE, pid: 'TEST-HAL', reason: 'Baptism' });
+  assert.equal(next.ok, true);
+  assert.equal(did.attached, true);
+});
+
+test('attach(): a reason step without its Attach button is an error before the click, the dialog cancelled (report: "Cannot read properties of null")', async () => {
+  const { w, step, did } = attachDialogPage([], { noButton: true });
+  const answer = await step('attach', { sourceId: 'TEST-S01', title: TITLE, pid: 'TEST-LAR', reason: 'Baptism' });
+  assert.equal(answer.ok, false);
+  assert.match(answer.error, /the Attach button/);
+  assert.doesNotMatch(answer.error, /null/);
+  assert.equal(answer.unsaved, true);
+  assert.equal(did.cancelled, true);
+  assert.equal(w.document.querySelector('[role="dialog"]'), null);
+});
+
 test('attachedTo(): the persons on the source\'s Attached To page', async () => {
   const { step } = attachPage('https://www.familysearch.org/en/tree/sources/attachedTo/TEST-S01',
     `<h1 data-testid="attach-to-title">${TITLE}</h1>` + person('TEST-LAR', 'Lars Halvorsen') + person('TEST-HAL', 'Halvor Larsen'));
