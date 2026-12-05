@@ -1450,6 +1450,27 @@ test('A fact ticked to be added ticks its tag, unticked with it; it is tagged af
   assert.ok(pair().tags.includes('Christening'));
 });
 
+test('An update of a fact this record gave, ticked at first, ticks its tag too; unticked with it, and not again on a redraw', () => {
+  const page = checkedPage(fakeFs({}).chrome);
+  const id = page.state.record.primaryPersonId;
+  page.state.fs = { ...LARS_1846, christening: { date: '1846', place: 'Vågå, Oppland, Norway', from: { id, reason: 'From "An old title", Digitalarkivet, Permanent ID ' + id + '.' } } };
+  const lars = page.state.rows.find((r) => r.person.name === 'Lars');
+  const tagBox = [...lars.node.querySelectorAll('.tags label')].find((l) => l.textContent === 'Christening').querySelector('input');
+  tagBox.checked = false;
+  lars.showFacts();
+  const update = () => [...lars.node.querySelectorAll('.additions li')].find((li) => /Update the christening from this record/.test(li.textContent)).querySelector('input[type=checkbox]');
+  assert.equal(update().checked, true);
+  assert.equal(tagBox.checked, true);
+  update().checked = false;
+  update().dispatchEvent(new page.win.Event('change'));
+  assert.equal(tagBox.checked, false);  // ticked by the update, unticked with it
+  update().checked = true;
+  update().dispatchEvent(new page.win.Event('change'));
+  tagBox.checked = false;  // the user unticks the tag: a redraw leaves it so
+  lars.showFacts();
+  assert.equal(tagBox.checked, false);
+});
+
 test('prepareAdditions(): the ticked facts are filled in FS\'s forms in the hidden window, not saved; FS\'s standard date goes into the box, the place stays as written with FS\'s standard one in the note (report #11)', async () => {
   const { chrome, asked, windows } = fakeFs({
     addFact: ({ addition, save }, url) => (url.endsWith('/tree/person/details/TEST-LAR') && !save ? {

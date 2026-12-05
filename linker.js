@@ -1741,6 +1741,9 @@ function additionsBox(row, person, pid, list) {
     // an update of a fact this record gave is ticked at first: a run on the record
     // again brings them all up to date (its new title in their reasons)
     const kept = store[key] || { checked: Boolean(a.refresh), value: { ...a.value } };
+    // ticked at first, its tag too, once per row (the user may untick the tag after)
+    const auto = row.autoTagged || (row.autoTagged = new Map());
+    if (!store[key] && kept.checked && !auto.has(key)) auto.set(key, row.tickTag(a.fact, true));
     // Filled in FS's own dialog (prepareAdditions()): its standard date and place
     const checkedNote = el('div', { class: 'muted small checked-note', hidden: !kept.fs, text: kept.fs ? fsCheckedText(kept.fs) : '' });
     const box = el('input', { type: 'checkbox' });
@@ -1765,7 +1768,7 @@ function additionsBox(row, person, pid, list) {
       kept.checked = box.checked;
       // The fact's tag ticked with it, and unticked with it when ticked by it
       if (box.checked) kept.tagged = row.tickTag(a.fact, true);
-      else if (kept.tagged) { row.tickTag(a.fact, false); kept.tagged = false; }
+      else if (kept.tagged || auto.get(key)) { row.tickTag(a.fact, false); kept.tagged = false; auto.set(key, false); }
       store[key] = kept;
       body.hidden = !box.checked;
       changed();
