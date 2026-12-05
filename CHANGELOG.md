@@ -4,6 +4,36 @@ One section per version. The release notes on GitHub come from here, so write fo
 the people who use the extension. The version is in `manifest.json` (MAJOR.MINOR.PATCH:
 fixes, new features, changes that break what users have).
 
+## 1.8.6 - 2026-12-04
+
+- **"Already attached" no longer stalls a run:** when FamilySearch answered an attach
+  with "This source is already attached to this person.", the linker waited for a
+  field that never came, twice, and left the message open, so the next person's
+  attach failed. It now clicks OK, logs that the person already has the source, and
+  goes on. An attach that timed out after the Attach click is no longer tried again,
+  since FamilySearch may have attached it by then.
+- **An update's tag ticked with it:** on a record opened in the linker again, a fact
+  an earlier run added is offered ticked as "Update the … from this record"; its tag
+  box is now ticked too, as when you tick an addition yourself.
+- **A father named in the genitive:** church books often write "Lars Halvorsens
+  Bakken". The linker took "Lars Halvorsens" for given names and "Bakken" for the
+  surname. It now reads Halvorsen as the patronymic, offers the alternate name and a
+  new person's surname without the genitive s, and keeps the book's wording in the
+  notes and citation.
+- **A clerk's spelling of the municipality:** a birthplace spelled a little
+  differently from FamilySearch's municipality ("Ringsager" for Ringsaker) was taken
+  for a farm and put in front of it. FamilySearch's place is now kept.
+- **Town abbreviations:** "Chsand" and "Chsund" are read as Christianssand and
+  Christianssund, not as farms.
+- **A church in a part of a town:** "<church>, Østre <town>, …" is now given the
+  town's name of the year, as the part alone already was.
+- **1891 town censuses:** where only the residence's first household is numbered,
+  each head of a family now starts a household of its own, so the households are
+  told apart and the others hidden.
+- **A census opened on someone else:** opened on a resident of another given name
+  than your FamilySearch person, the linker no longer pairs that resident as your
+  person; it looks for the one who fits.
+
 ## 1.8.5 - 2026-11-28
 
 - **Towns by FamilySearch's own names of the year:** a renamed town now gets the name
