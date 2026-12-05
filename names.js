@@ -24,7 +24,8 @@ function isPatronymic(word) { return Boolean(patronymicMatch(word)); }
 // Halvorsen), the name he went by; another word as it is
 function withoutGenitive(word) {
   const w = String(word || '');
-  return /s(en|øn|on)s$/i.test(w) && isPatronymic(w) ? w.slice(0, -1) : w;
+  const m = patronymicMatch(w);
+  return m && m.index + m[0].length === w.length - 1 ? w.slice(0, -1) : w;
 }
 // The father's name in a patronymic (Halvorsen → Halvor, Olsdr. → Ol, Knutdatter →
 // Knut); another word as it is
@@ -65,7 +66,9 @@ function splitName(name, prefer) {
   const at = words.map((w, i) => (i > 0 && isPatronymic(w) ? i : -1)).filter((i) => i > 0);
   if (at.length) {
     const k = (prefer && at.find((i) => prefer(words[i]))) || at[0];
-    return { given: words.slice(0, at[0]).join(' '), surname: words[k],
+    // the patronymic as the man went by it, without the church book's genitive s
+    // ("Halvorsens" → Halvorsen); the notes and citation keep the book's wording
+    return { given: words.slice(0, at[0]).join(' '), surname: withoutGenitive(words[k]),
       rest: words.slice(at[0]).filter((w, i) => i + at[0] !== k).join(' ') };
   }
   if (words.length > 1) return { given: words.slice(0, -1).join(' '), surname: words[words.length - 1], rest: '' };

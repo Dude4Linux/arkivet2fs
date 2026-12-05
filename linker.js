@@ -1295,7 +1295,6 @@ function mergePlace(daPlace, fsText, record, weak, elsewhere, within, suggested)
 function placeSpelling(a, b) {
   const x = skeleton(a), y = skeleton(b);
   if (x.length < 4 || y.length < 4 || Math.abs(x.length - y.length) > 1 || jaroWinkler(a, b) < 0.85) return false;
-  if (x === y) return true;
   const [short, long] = x.length <= y.length ? [x, y] : [y, x];
   let i = 0;
   while (i < short.length && short[i] === long[i]) i++;
@@ -1361,11 +1360,8 @@ function nameParts(name, { fathers = [], family = '', givenOnly = false } = {}) 
     return { given: words.slice(0, -1).join(' '), surname: last, rest: '' };
   }
   if (givenOnly && !words.slice(1).some(isPatronymic)) return { given: words.join(' '), surname: '', rest: '' };
-  // the father's name as a patronymic's base reads it, without its genitive s (Johannes);
-  // the patronymic as the man went by it, without the church book's genitive s
-  // ("Halvorsens" → Halvorsen: Evidence Explained's exact wording stays in the notes)
-  const parts = splitName(name, (w) => fathers.some((f) => [f, f.replace(/s$/i, '')].some((g) => sameFather(patronymicBase(w), g))));
-  return { ...parts, surname: withoutGenitive(parts.surname) };
+  // the father's name as a patronymic's base reads it, without its genitive s (Johannes)
+  return splitName(name, (w) => fathers.some((f) => [f, f.replace(/s$/i, '')].some((g) => sameFather(patronymicBase(w), g))));
 }
 // Whether the record names a person by given names only: the principal's own fields
 // with a given name and no last name (the fields are the principal's), else a baptized
@@ -3488,23 +3484,17 @@ async function run(attach) {
       const persons = [...known.persons];
       checked.push({ title: source.title, book: state.books[i] || '', id: sourceId, ids: known.ids.length ? known.ids : [sourceId], persons });
       const attached = [];
+      const leftAsItIs = (pair) => log(t('{name} ({pid}) already has this source on FamilySearch; left as it is.', { name: pair.label, pid: pair.pid }), 'ok');
       for (const pair of attach ? pairs : []) {
         // Partly attached before: only those who lack it, and their tags stay as they are
-        if (has.has(pair.pid.toUpperCase())) {
-          log(t('{name} ({pid}) already has this source on FamilySearch; left as it is.', { name: pair.label, pid: pair.pid }), 'ok');
-          continue;
-        }
+        if (has.has(pair.pid.toUpperCase())) { leftAsItIs(pair); continue; }
         // FS slow to find the person (a busy day): tried once more on the SourceBox loaded again
         const result = await factStep(tabId, 'attach', { sourceId, title: source.title, pid: pair.pid, reason: pair.reason, tags: pair.tags, residence: pair.residence }, SOURCEBOX_URL);
         if (!result.ok) { log(t('Not attached to {name} ({pid}): {error}', { name: pair.label, pid: pair.pid, error: withDialog(result) }), 'bad'); continue; }
-        // FS says so, though the Attached To page read before didn't list them: left as it is
-        if (result.already) {
-          log(t('{name} ({pid}) already has this source on FamilySearch; left as it is.', { name: pair.label, pid: pair.pid }), 'ok');
-          persons.push({ pid: pair.pid, name: pair.label });
-          continue;
-        }
-        log(t('Attached to {name} ({pid}).', { name: pair.label, pid: pair.pid }), 'ok');
         persons.push({ pid: pair.pid, name: pair.label });
+        // FS says so, though the Attached To page read before didn't list them: left as it is
+        if (result.already) { leftAsItIs(pair); continue; }
+        log(t('Attached to {name} ({pid}).', { name: pair.label, pid: pair.pid }), 'ok');
         // Tagged in FS's own dialog after attaching, or later on the Sources tab
         if (result.tagged) { if (pair.tags.length || pair.residence) logTags(pair, result.tagged); }
         else attached.push(pair);

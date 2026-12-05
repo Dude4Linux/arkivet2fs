@@ -426,8 +426,7 @@ if (!window.__arkivet2fsAttach) {
       .flatMap((d) => [...d.querySelectorAll('button')]).find((b) => /^ok$/i.test(clean(b.textContent))) || null;
   // An Attach dialog an earlier step left at its reason or "already attached" step
   function leftoverAttachDialog() {
-    const ok = alreadyAttached();
-    if (ok) ok.click();
+    alreadyAttached()?.click();
     byTestId('reason-to-attach-cancel-button')?.click();
   }
 
@@ -450,9 +449,9 @@ if (!window.__arkivet2fsAttach) {
     // The person's reason dialog, or an error under the ID field. FS can take long to
     // find the person on a busy day: 45 s. On a failure the Attach dialog is closed, so
     // the next attach doesn't meet it, and what it showed goes with the error.
-    let reasonField;
+    const reasonOf = () => document.querySelector('textarea[data-testid="reason-to-attach-reason-field"]');
     try {
-      reasonField = await waitFor(() => document.querySelector('textarea[data-testid="reason-to-attach-reason-field"]') || alreadyAttached(),
+      await waitFor(() => reasonOf() || alreadyAttached(),
         'the person ' + pid + ' (is the ID right, and is the source not already attached?)', ATTACH_WAIT_MS);
     } catch (e) {
       const dialog = attachDialog();
@@ -466,8 +465,9 @@ if (!window.__arkivet2fsAttach) {
       }
       throw e;
     }
-    if (!reasonField.matches('textarea')) {
-      reasonField.click();
+    const reasonField = reasonOf();
+    if (!reasonField) {
+      alreadyAttached().click();
       await waitGone(alreadyAttached, 'FamilySearch\'s "already attached" dialog', 5000).catch(() => {});
       return { already: true };
     }
@@ -567,9 +567,10 @@ if (!window.__arkivet2fsAttach) {
     }
     (await rowAttachButton(sourceId, title)).click();
     const shown = await waitFor(() => document.querySelector('textarea[data-testid="reason-to-attach-reason-field"]') ||
-      byTestId('reason-to-attach-already-attached-ok-button') || byTestId('find-options-by-id-tab'), 'the couple\'s Attach dialog');
-    if (shown.matches('[data-testid="reason-to-attach-already-attached-ok-button"]')) {
-      shown.click();
+      alreadyAttached() || byTestId('find-options-by-id-tab'), 'the couple\'s Attach dialog');
+    const ok = alreadyAttached();
+    if (ok) {
+      ok.click();
       return { ok: true, already: true };
     }
     // The SourceBox without the couple's context asks whom to attach to: not here

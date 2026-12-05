@@ -37,7 +37,7 @@ test('patronymicBase(), patronymicStem(), patronymicSex(): the father\'s name, t
   assert.equal(w.patronymicBase('Halvorsens'), 'Halvor');
   assert.equal(w.patronymicStem('Halvorsens'), 'Halvors');
   assert.equal(w.patronymicSex('Halvorsens'), 'Male');
-  assert.deepEqual(plain(w.splitName('Lars Halvorsens Bakken')), { given: 'Lars', surname: 'Halvorsens', rest: 'Bakken' });
+  assert.deepEqual(plain(w.splitName('Lars Halvorsens Bakken')), { given: 'Lars', surname: 'Halvorsen', rest: 'Bakken' });
   assert.equal(w.withoutGenitive('Halvorsens'), 'Halvorsen');
   assert.equal(w.withoutGenitive('Olsøns'), 'Olsøn');
   assert.equal(w.withoutGenitive('Halvorsen'), 'Halvorsen');

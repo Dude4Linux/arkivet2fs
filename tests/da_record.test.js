@@ -4,7 +4,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { load, fixtureDoc, fixtureUrl, plain, unnamedBurial, SHARED } = require('./harness.js');
+const { load, value, fixtureDoc, fixtureUrl, plain, unnamedBurial, SHARED, ROOT } = require('./harness.js');
 
 const w = load(SHARED);
 function record(name) {
@@ -359,6 +359,21 @@ test('a clerk\'s abbreviation of a town in full, as the town was named then; the
   assert.match(notes, /Birth place: Fhald \[Fredrikshald\]/);
   assert.match(notes, /\(.*Fhald \[Fredrikshald\].*\)/);
   assert.doesNotMatch(notes, /Fhald(?! \[)/);
+});
+
+// da_record.js can't use da_places.js, so its table of the towns' abbreviations is a
+// copy: each must be PLACE_ALIASES' too, where the linker reads it as the town
+test('townInFull(): each abbreviation is among PLACE_ALIASES\' names of its town', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(ROOT, 'da_record.js'), 'utf8');
+  const table = src.slice(src.indexOf('function townInFull'), src.indexOf('function placeWithTown'));
+  const keys = [...table.matchAll(/'([^']+)': '/g)].map((m) => m[1]);
+  assert.ok(keys.length >= 10);
+  const all = value(w, 'PLACE_ALIASES');
+  for (const key of keys) {
+    const group = all.find((names) => names.includes(key));
+    assert.ok(group, key + ' is in no PLACE_ALIASES group');
+    assert.ok(group.includes(w.townInFull(key).toLowerCase()), key + ': ' + w.townInFull(key) + ' is not in its group');
+  }
 });
 
 test('a town census of 1891: each "Familiens overhode" starts a household, though only the first has a number', () => {
