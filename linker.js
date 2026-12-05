@@ -1361,8 +1361,11 @@ function nameParts(name, { fathers = [], family = '', givenOnly = false } = {}) 
     return { given: words.slice(0, -1).join(' '), surname: last, rest: '' };
   }
   if (givenOnly && !words.slice(1).some(isPatronymic)) return { given: words.join(' '), surname: '', rest: '' };
-  // the father's name as a patronymic's base reads it, without its genitive s (Johannes)
-  return splitName(name, (w) => fathers.some((f) => [f, f.replace(/s$/i, '')].some((g) => sameFather(patronymicBase(w), g))));
+  // the father's name as a patronymic's base reads it, without its genitive s (Johannes);
+  // the patronymic as the man went by it, without the church book's genitive s
+  // ("Halvorsens" → Halvorsen: Evidence Explained's exact wording stays in the notes)
+  const parts = splitName(name, (w) => fathers.some((f) => [f, f.replace(/s$/i, '')].some((g) => sameFather(patronymicBase(w), g))));
+  return { ...parts, surname: withoutGenitive(parts.surname) };
 }
 // Whether the record names a person by given names only: the principal's own fields
 // with a given name and no last name (the fields are the principal's), else a baptized

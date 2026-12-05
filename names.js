@@ -20,6 +20,12 @@ function patronymicMatch(word) {
     || w.match(/(?<=\p{L}{2})()(datter|dotter|daatter|dtr\.?)$/iu);
 }
 function isPatronymic(word) { return Boolean(patronymicMatch(word)); }
+// A man's patronymic without the genitive s church books give a father ("Halvorsens" →
+// Halvorsen), the name he went by; another word as it is
+function withoutGenitive(word) {
+  const w = String(word || '');
+  return /s(en|øn|on)s$/i.test(w) && isPatronymic(w) ? w.slice(0, -1) : w;
+}
 // The father's name in a patronymic (Halvorsen → Halvor, Olsdr. → Ol, Knutdatter →
 // Knut); another word as it is
 function patronymicBase(word) {

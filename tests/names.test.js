@@ -38,6 +38,11 @@ test('patronymicBase(), patronymicStem(), patronymicSex(): the father\'s name, t
   assert.equal(w.patronymicStem('Halvorsens'), 'Halvors');
   assert.equal(w.patronymicSex('Halvorsens'), 'Male');
   assert.deepEqual(plain(w.splitName('Lars Halvorsens Bakken')), { given: 'Lars', surname: 'Halvorsens', rest: 'Bakken' });
+  assert.equal(w.withoutGenitive('Halvorsens'), 'Halvorsen');
+  assert.equal(w.withoutGenitive('Olsøns'), 'Olsøn');
+  assert.equal(w.withoutGenitive('Halvorsen'), 'Halvorsen');
+  assert.equal(w.withoutGenitive('Jens'), 'Jens');  // not a patronymic
+  assert.equal(w.withoutGenitive('Larsdatters'), 'Larsdatters');
 });
 
 test('nameWords(), splitName(): the patronymic is the surname, a hyphen after it splits the farm off', () => {

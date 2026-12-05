@@ -1225,6 +1225,21 @@ test('newPersonDraft(): the patronymic is the surname, a farm after it left out;
   assert.match(draft.notes[0], /Left out of the name: Holt-Sletten/);
 });
 
+// A father the church book names in the genitive ("Lars Halvorsens Bakken"): his name as
+// he went by it, without the s; the notes and citation keep the book's wording
+test('otherName(), newPersonDraft(): a father\'s patronymic without the genitive s (Evidence Explained: an abstract may normalize)', () => {
+  const { win, state, rowOf } = pairedPage(undefined, 'burial-1854', {});
+  const row = rowOf('Lars Larsen Holt-Sletten');
+  row.name = 'Lars Halvorsens Bakken';
+  const draft = plain(win.newPersonDraft(row));
+  assert.equal(draft.given, 'Lars');
+  assert.equal(draft.surname, 'Halvorsen');
+  assert.deepEqual(plain(win.otherName(row.person, state.record, { pid: 'TEST-LARS', name: 'Lars Halvardsen', altNames: [] }, row.name)),
+    { given: 'Lars', surname: 'Halvorsen' });
+  // FS has the name already without the s: nothing to offer
+  assert.equal(win.otherName(row.person, state.record, { pid: 'TEST-LARS', name: 'Lars Halvorsen', altNames: [] }, row.name), null);
+});
+
 // DA's signs in a name: "!!" and "??" (missing, wrong or illegible) are left out, of two
 // readings ("Even@Sven", shown "Even/Sven") the first is taken, each said in a note
 test('newPersonDraft(): of two readings the first; no other name offered for one', () => {
