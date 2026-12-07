@@ -143,6 +143,10 @@ function expandAbbreviations(text, more = []) {
   const { abbreviations, occupations } = positionWords();
   for (const [abbr, english] of abbreviations) annotate(abbr, english, 'gu');
   for (const [words, english] of [...more, ...occupations]) for (const word of words) annotate(word, english, 'giu');
+  // "med Jord"/"uden Jord" abbreviated after a word, as written: "Husm m j", "Husm. m.J.",
+  // "Skræder u. j." (only after a word, so a lone "m" or "u" elsewhere isn't read so)
+  out = out.replace(/(?<=[\p{L}\]][.,]?\s+|\p{L}\.)([mu])(\.\s*|\s+)(j\.?)(?!\p{L})(?!\.?\s*\[)/giu,
+    (all, m) => all + ' [' + (m.toLowerCase() === 'm' ? 'with land' : 'without land') + ']');
   return out;
 }
 

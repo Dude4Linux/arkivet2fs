@@ -201,6 +201,16 @@ test("a census position's compound kin words get English: \"hans Søstersøn [si
   // 1865's abbreviations, with a point or without, and the land a cottager has
   assert.equal(w.expandAbbreviations('Husm med Jord'), 'Husm [cottager] med Jord [with land]');
   assert.equal(w.expandAbbreviations('Husm. uden Jord'), 'Husm. [cottager] uden Jord [without land]');
+  // and abbreviated after a word, as written: "m j", "m.j.", "m. J.", "u. j."
+  assert.equal(w.expandAbbreviations('Husm m j'), 'Husm [cottager] m j [with land]');
+  assert.equal(w.expandAbbreviations('Husm. m.j.'), 'Husm. [cottager] m.j. [with land]');
+  assert.equal(w.expandAbbreviations('Husmand m. J. og Skomager'), 'Husmand [cottager] m. J. [with land] og Skomager [shoemaker]');
+  assert.equal(w.expandAbbreviations('Skræder u. j.'), 'Skræder [tailor] u. j. [without land]');
+  assert.equal(w.expandAbbreviations('Husm u.j.'), 'Husm [cottager] u.j. [without land]');
+  assert.equal(w.expandAbbreviations('Husm m j [with land]'), 'Husm [cottager] m j [with land]', 'not twice');
+  // not alone, nor an initial before a name
+  assert.equal(w.expandAbbreviations('m j'), 'm j');
+  assert.equal(w.expandAbbreviations('Pige m. Jens'), 'Pige [unmarried woman] m. Jens');
   assert.equal(w.expandAbbreviations('Føderaadsm'), 'Føderaadsm [retired farmer]');
   assert.equal(w.expandAbbreviations('Snedker'), 'Snedker [joiner]');
   assert.equal(w.expandAbbreviations('Husmand [cottager]'), 'Husmand [cottager]');
