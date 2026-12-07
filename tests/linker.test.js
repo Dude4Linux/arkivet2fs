@@ -3412,15 +3412,53 @@ test('suggestResidencePairs(): a town census of 1891 opened on another head; the
   assert.match(why[opened.key], /another given name; paired with Ragulf Sigulf Alleiksen instead/);
 });
 
-test('showPeople(): a town census of 1891; only the opened household and the FS family\'s are shown', async () => {
+test("showPeople(): a town census of 1891 opened on another head: its rows are that household's; the FS man's household is linked to review on its own", async () => {
   const chrome = { storage: { local: { async get() { return {}; } }, session: { async get() { return {}; } } } };
   const win = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome, fast: true });
   const state = value(win, 'state');
   const r = win.extractRecord(fixtureDoc(win, 'da/census-1891-town.html'), fixtureUrl('da/census-1891-town.html'));
-  Object.assign(state, { record: r, people: win.recordPeople(r), fs: RAGULF, trusted: true });
+  const residence = win.recordPeople(r);
+  Object.assign(state, { record: r, residence, people: win.ownHousehold(residence), fs: RAGULF, trusted: true });
   await win.showPeople();
   await state.residenceRead;
-  const shown = state.rows.filter((row) => !row.node.hidden).map((row) => row.person.household || 0);
-  assert.deepEqual(plain([...new Set(shown)]), [0, 9]);
-  assert.equal(win.document.getElementById('other-households').hidden, false);
+  assert.ok(state.rows.every((row) => !row.person.household));
+  assert.ok(!state.rows.some((row) => row.pid() === 'TEST-RAG'));
+  const links = [...win.document.querySelectorAll('#households-list a')].map((a) => new URL(a.href, 'chrome-extension://x/'));
+  assert.equal(win.document.getElementById('households').hidden, false);
+  assert.equal(links.length, new Set(residence.map((p) => p.household).filter(Boolean)).size);
+  const ragulf = residence.find((p) => p.name === 'Ragulf Sigulf Alleiksen');
+  const his = links.find((u) => u.searchParams.get('pid') === 'TEST-RAG');
+  assert.equal(his.searchParams.get('rec'), 'https://www.digitalarkivet.no/en/census/person/' + ragulf.id);
+  assert.equal(links.filter((u) => u.searchParams.get('pid')).length, 1, 'no PID for the unrelated households');
+});
+
+// Report: a residence of three related households (a man's, his brother's, their old
+// parents'), opened on the parents' household: the source was attached to all three
+// households' residents, as well as the source made from the first household before.
+// A census source is now one household's: only its members are paired and attached.
+test("showPeople(): a census source is the opened household's; the grandparents' household is linked, not paired", async () => {
+  const chrome = { storage: { local: { async get() { return {}; } }, session: { async get() { return {}; } } } };
+  const win = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome, fast: true });
+  const state = value(win, 'state');
+  const r = win.extractRecord(fixtureDoc(win, 'da/census-1865-household.html'), fixtureUrl('da/census-1865-household.html'));
+  const residence = win.recordPeople(r);
+  Object.assign(state, { record: r, residence, people: win.ownHousehold(residence), fs: HALVOR, trusted: true });
+  await win.showPeople();
+  await state.residenceRead;
+  const paired = Object.fromEntries(state.rows.filter((row) => row.pid()).map((row) => [row.person.name, row.pid()]));
+  assert.deepEqual(paired, {
+    'Halvor Larsen': 'TEST-HAL', 'Astri Larsdatter': 'TEST-AST', 'Lars Halvorsen': 'TEST-LA2',
+    'Halvor Halvorsen': 'TEST-HA2', 'Hans Halvorsen': 'TEST-HAN', 'Ingerid Halvorsdatter': 'TEST-ING', 'Eli Halvorsdatter': 'TEST-ELI'
+  });
+  assert.ok(!Object.values(paired).includes('TEST-LAF') && !Object.values(paired).includes('TEST-INM'));
+  // the grandparents' household: a link to review it as a source of its own, by the grandfather's PID
+  const link = win.document.querySelector('#households-list a');
+  const url = new URL(link.href, 'chrome-extension://x/');
+  const grandfather = residence.find((p) => p.household === 1 && p.name === 'Lars Halvorsen');
+  assert.equal(url.searchParams.get('rec'), 'https://www.digitalarkivet.no/en/census/person/' + grandfather.id);
+  assert.equal(url.searchParams.get('pid'), 'TEST-LAF');
+  assert.match(link.parentNode.textContent, /^Household no\. 02: Lars Halvorsen, Ingerid Larsdatter/);
+  // the grandparents' permanent IDs aren't this record's: a fact from them is no update here
+  const ids = win.doneIds();
+  for (const p of residence) assert.equal(ids.includes(p.id), !p.household, p.name);
 });

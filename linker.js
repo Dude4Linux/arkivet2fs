@@ -63,7 +63,8 @@ const dropChildOf = (title) => title.replace(/, (son|daughter|child) of [^-]+?(?
 // the open person when the principal's page left them out (a godparent). Each gets a
 // `key`, and `current` marks the anchor (whose relatives relativesInRecord() finds).
 // In a census, the residence's other households follow (`household`: 0 the record's
-// own, 1, 2, ... the others, as DA lists them).
+// own, 1, 2, ... the others, as DA lists them): `state.residence`, for finding the FS
+// person's household and pairing the others' links (showOtherHouseholds()).
 function recordPeople(record, anchorId, openPerson) {
   const people = (record.people || []).map((p) => ({ ...p, household: 0 }));
   (record.others || []).forEach((h, i) => { for (const p of h) people.push({ ...p, household: i + 1, primary: false }); });
@@ -74,6 +75,10 @@ function recordPeople(record, anchorId, openPerson) {
   });
   return people;
 }
+
+// The rows: the record's own household. A census source is one household's, attached
+// to its members only; each other household at the residence is a source of its own.
+function ownHousehold(people) { return people.filter((p) => !p.household); }
 
 // The FS person and their family, as options: [{pid, name, relation, year, gender}]
 function treeFamily(fs) {
@@ -480,19 +485,6 @@ function censusRelation(people, x, y) {
   return '';
 }
 
-// The households the census links to household 0 (the record's own), itself included
-function linkedHouseholds(people) {
-  const linked = new Set([0]);
-  const edges = residenceKinOf(people).filter((e) => e.a.household !== e.b.household);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const e of edges) {
-      if (linked.has(e.a.household) !== linked.has(e.b.household)) { linked.add(e.a.household); linked.add(e.b.household); grew = true; }
-    }
-  }
-  return linked;
-}
-
 const REL_WORDS = { father: 'father', mother: 'mother', spouse: 'spouse', child: 'child' };
 function relWord(rel, gender) {
   if (rel === 'spouse') return /^m/i.test(gender || '') ? 'husband' : /^f/i.test(gender || '') ? 'wife' : 'spouse';
@@ -758,11 +750,10 @@ function defaultReason(record, person) {
   const role = roleText(person) || t('Named');
   const what = t(RECORD_WORDS[record.recordTypeInfo && record.recordTypeInfo.type] || 'this record');
   const year = ((record.recordDate || '').match(/^\d{4}/) || [])[0];
-  // A census: where ("at Bakken nedre, Nordlien"), and which household when not the record's own
+  // A census: where ("at Bakken nedre, Nordlien")
   const census = record.census || {};
   const where = [census.residence, census.district].filter(Boolean).join(', ');
-  const household = person.household && person.householdNo ? ', ' + t('household no. {n}', { n: person.householdNo }) : '';
-  return t('{role} in {record}', { role, record: what }) + (year ? ' (' + year + ')' : '') + (where ? ' ' + t('at {place}', { place: where }) : '') + household +
+  return t('{role} in {record}', { role, record: what }) + (year ? ' (' + year + ')' : '') + (where ? ' ' + t('at {place}', { place: where }) : '') +
     ' ' + t('on Digitalarkivet, {id}.', { id: record.permanentId || record.url });
 }
 
@@ -2120,10 +2111,23 @@ const isCensus = () => !!(state.record && state.record.recordTypeInfo && state.r
 // The suggested pairs: in a census across the residence's households, through the
 // relatives' families read so far (state.trees); else from the record's family
 function suggestions() {
-  if (isCensus()) return suggestResidencePairs(state.record, state.people, state.fs, state.trees, state.trusted);
+  if (isCensus()) {
+    // the rows are the own household's; only its paired relatives' families are read
+    const { pairs, why, need } = residencePairs();
+    const own = new Set(state.people.map((p) => p.key));
+    const mine = (o) => Object.fromEntries(Object.entries(o).filter(([key]) => own.has(key)));
+    const paired = new Set(Object.values(mine(pairs)));
+    return { pairs: mine(pairs), why: mine(why), need: need.filter((pid) => paired.has(pid)) };
+  }
   const self = findSelf(state.people, state.fs, state.trusted);
   const chosen = Object.fromEntries((state.rows || []).filter((r) => r.touched()).map((r) => [r.person.key, r.pid()]));
   return suggestPairs(state.record, state.people, self, state.fs, state.trees, chosen);
+}
+
+// A census is paired over the whole residence: the FS person may live in another
+// household than the one opened (switchHousehold()), and the others' links name theirs
+function residencePairs() {
+  return suggestResidencePairs(state.record, state.residence || state.people, state.fs, state.trees, state.trusted);
 }
 
 // A row paired by hand in a church record: the others paired again from it, with that
@@ -2140,20 +2144,12 @@ function pairedByHand() {
   state.residenceRead = Promise.resolve(state.residenceRead).then(() => generation === state.generation && readResidence(need, generation));
 }
 
-// A census residence's households: a heading before each other household
-function householdHeading(person) {
-  const census = state.record.census || {};
-  const no = person.householdNo ? t('Household no. {n}', { n: person.householdNo }) : t('Another household');
-  const where = census.residence ? ' ' + t('at {place}', { place: census.residence }) : '';
-  return el('li', { class: 'household muted', text: (person.household ? no + ', ' + t('also') + where : no + where) });
-}
-
 async function showPeople() {
   const list = $('people');
   state.trees = {};
   state.rows = [];  // a new record or FS person: no choices made yet
-  let { pairs, why, need } = suggestions();
-  if (await switchHousehold(pairs)) ({ pairs, why, need } = suggestions());
+  if (await switchHousehold()) state.trusted = true;
+  const { pairs, why, need } = suggestions();
   const pool = treePool(state.fs, state.trees);
   // Without a stored FS person, a PID typed above still pairs the anchor
   const pid = $('fs-pid').value.trim().toUpperCase();
@@ -2162,21 +2158,10 @@ async function showPeople() {
     if (anchor) { pairs[anchor.key] = pid; why[anchor.key] = t('the PID above'); }
   }
   state.rows = state.people.map((p) => personRow(p, pool, pairs[p.key], why[p.key]));
-  const items = [];
-  const several = state.people.some((p) => p.household);
-  state.headings = new Map();
-  state.related = linkedHouseholds(state.people);
   state.showAll = false;
-  state.rows.forEach((r, i) => {
-    if (several && (i === 0 || r.person.household !== state.rows[i - 1].person.household)) {
-      const heading = householdHeading(r.person);
-      state.headings.set(r.person.household, heading);
-      items.push(heading);
-    }
-    items.push(r.node);
-  });
-  list.replaceChildren(...items);
-  showHouseholds();
+  list.replaceChildren(...state.rows.map((r) => r.node));
+  showWaitingRows();
+  showOtherHouseholds();
   showFsCheck();
   const family = treeFamily(state.fs);
   $('fs-name').textContent = state.fs ? state.fs.name + (family.length > 1 ? ' ' + t(family.length === 2 ? 'and {n} relative' : 'and {n} relatives', { n: family.length - 1 }) : '')
@@ -2186,36 +2171,49 @@ async function showPeople() {
   state.residenceRead = need.length ? readResidence(need, state.generation) : null;  // the rows are there meanwhile
 }
 
-// A census residence's other households are shown when someone in them is paired: a
-// related family (1865's old parents, a brother's family). The others (the farm's
-// unrelated households in 1801) wait behind a button, and so do the residents of the
-// households shown whom the census gives no family position (`outsideFamily()`: 1801's
-// "Tienestefolk", a "Huusholderske", "Logerende", one "Værende i huuset"), unless they
-// are paired, the open person, or named in a hint: they are seldom FS's relatives.
-function showHouseholds() {
-  const related = state.related;
-  for (const r of state.rows) if (r.pid()) related.add(r.person.household);
-  const others = state.rows.filter((r) => !related.has(r.person.household));
-  const outside = state.rows.filter((r) => related.has(r.person.household) && waitingRow(r));
+// A census household's residents whom the census gives no family position
+// (`outsideFamily()`: 1801's "Tienestefolk", a "Huusholderske", "Logerende", one
+// "Værende i huuset") wait behind a button, unless they are paired, the open person,
+// or named in a hint: they are seldom FS's relatives.
+function showWaitingRows() {
+  const waiting = state.rows.filter(waitingRow);
   for (const r of state.rows) r.node.hidden = !state.showAll && waitingRow(r);
-  for (const [h, node] of state.headings) node.hidden = !state.showAll && !related.has(h);
-  const n = new Set(others.map((r) => r.person.household)).size;
   const button = $('other-households');
-  button.hidden = !n && !outside.length;
-  const params = { n, people: others.length + outside.length };
-  button.textContent = outside.length
-    ? t(state.showAll ? 'Hide the {people} at the residence not related in the census or FamilySearch'
-      : 'Show {people} more at the residence, not related in the census or FamilySearch', params)
-    : state.showAll
-      ? t(n > 1 ? 'Hide the {n} other households at the residence ({people} people), not related in the census or FamilySearch'
-        : 'Hide the other household at the residence ({people} people), not related in the census or FamilySearch', params)
-      : t(n > 1 ? 'Show the {n} other households at the residence ({people} people), not related in the census or FamilySearch'
-        : 'Show the other household at the residence ({people} people), not related in the census or FamilySearch', params);
+  button.hidden = !waiting.length;
+  button.textContent = t(state.showAll ? 'Hide the {people} at the residence not related in the census or FamilySearch'
+    : 'Show {people} more at the residence, not related in the census or FamilySearch', { people: waiting.length });
 }
 
-// A row behind the button: in a household not related, or outside the family there
-const waitingRow = (r) => !state.related.has(r.person.household) ||
-  (isCensus() && outsideFamily(r.person, state.people) && !r.pid() && !r.person.current && !r.why());
+const waitingRow = (r) => isCensus() && outsideFamily(r.person, state.people) && !r.pid() && !r.person.current && !r.why();
+
+// The residence's other households, each with a link to review it in the linker as a
+// source of its own: opened on the resident paired with the FS family (the FS person
+// first) and that PID, else on the household's first resident. The pairing is the whole
+// residence's (suggestResidencePairs()), as switchHousehold() finds the FS person's.
+function showOtherHouseholds() {
+  const box = $('households');
+  const residence = state.residence || state.people;
+  const households = [...new Set(residence.map((p) => p.household).filter(Boolean))];
+  box.hidden = !isCensus() || !households.length;
+  if (box.hidden) return;
+  const { pairs } = state.fs ? residencePairs() : { pairs: {} };
+  const censusPage = (p) => /^pf\d+$/.test(p.id || '');
+  $('households-list').replaceChildren(...households.map((h) => {
+    const members = residence.filter((p) => p.household === h);
+    const paired = members.filter((p) => pairs[p.key] && censusPage(p));
+    const open = paired.find((p) => pairs[p.key] === state.fs.pid) || paired[0] || members.find(censusPage);
+    const no = members[0].householdNo;
+    const names = members.slice(0, 3).map((p) => stripNameVariants(p.name)).join(', ') +
+      (members.length > 3 ? ' ' + t('and {n} more', { n: members.length - 3 }) : '');
+    const item = el('li', { text: (no ? t('Household no. {n}', { n: no }) : t('Another household')) + ': ' + names + ' ' });
+    if (open) {
+      const params = { rec: 'https://www.digitalarkivet.no/en/census/person/' + open.id };
+      if (pairs[open.key]) params.pid = pairs[open.key];
+      item.append(el('a', { href: 'linker.html?' + new URLSearchParams(params), target: '_blank', text: t('Review in the linker') }));
+    }
+    return item;
+  }));
+}
 
 // A census resident whose family position says they aren't of the family: not a head,
 // spouse, child, grandchild, child-in-law or parent (roleKind()), no kin word
@@ -2231,11 +2229,13 @@ function outsideFamily(person, people) {
 // at the residence than the one opened (a namesake's hit: three Lars Halvorsens at one
 // farm), the record is read again from their own page, while the source is as filled.
 const sourceFields = () => ['f-title', 'f-date', 'f-url', 'f-citation', 'f-notes'].map((id) => $(id).value).join('\n');
-async function switchHousehold(pairs) {
+async function switchHousehold() {
   if (!isCensus() || !state.fs || sourceFields() !== state.filled) return false;
-  const self = state.people.find((p) => pairs[p.key] === state.fs.pid);
+  const residence = state.residence || state.people;
+  const { pairs } = residencePairs();
+  const self = residence.find((p) => pairs[p.key] === state.fs.pid);
   if (!self || !self.household || !/^pf\d+$/.test(self.id || '')) return false;
-  const opened = state.people.find((p) => p.current);
+  const opened = residence.find((p) => p.current);
   let loaded;
   try {
     loaded = await loadFromDA('https://www.digitalarkivet.no/en/census/person/' + self.id);
@@ -2244,10 +2244,11 @@ async function switchHousehold(pairs) {
     return false;
   }
   if (!loaded.record || loaded.record.error) return false;
+  const people = recordPeople(loaded.record, self.id, loaded.openPerson);
+  if (!people.some((p) => p.current && !p.household)) return false;
   state.record = loaded.record;
-  state.people = recordPeople(loaded.record, self.id, loaded.openPerson);
-  if (!state.people.some((p) => p.current && !p.household)) return false;
-  state.trusted = true;
+  state.residence = people;
+  state.people = ownHousehold(people);
   fillSource(loaded.record);
   const note = $('record-note');
   note.hidden = false;
@@ -2279,7 +2280,7 @@ async function readResidence(need, generation) {
     for (const p of pids) asked.add(p);
     const names = pids.map((p) => (treePool(state.fs, state.trees).find((tree) => tree.pid === p) || { name: p }).name);
     status.hidden = false;
-    status.textContent = t(isCensus() ? 'Reading the FamilySearch families of {names} to pair the others at the residence…'
+    status.textContent = t(isCensus() ? 'Reading the FamilySearch families of {names} to pair the others in the household…'
       : 'Reading the FamilySearch families of {names} to pair the others in the record…', { names: names.join(', ') }) + ' ' + windowNote();
     const read = await readTreePersons(pids);
     for (const p of pids) if (!read[p]) failed.push(p);
@@ -2288,15 +2289,15 @@ async function readResidence(need, generation) {
     const next = suggestions();
     const pool = treePool(state.fs, state.trees);
     for (const row of state.rows) row.update(pool, next.pairs[row.person.key], next.why[row.person.key]);
-    showHouseholds();
+    showWaitingRows();
+    showOtherHouseholds();
     showFsCheck();
     need = next.need.filter((p) => !state.trees[p]);
   }
   const shown = isCensus() ? state.rows.filter((r) => !waitingRow(r)) : state.rows;
   const paired = shown.filter((r) => r.pid()).length;
   const counts = { paired, n: shown.length };
-  status.textContent = t(!isCensus() ? '{paired} of {n} in the record paired'
-    : state.related.size > 1 ? '{paired} of {n} in the related households paired' : '{paired} of {n} in the household paired', counts) +
+  status.textContent = t(isCensus() ? '{paired} of {n} in the household paired' : '{paired} of {n} in the record paired', counts) +
     (failed.length ? '; ' + t('could not read {pids} from FamilySearch (are you signed in?)', { pids: failed.join(', ') }) : '') + '.';
   status.classList.toggle('near', failed.length > 0);
   if (!$('linker').hidden) readDetails();  // the newly paired relatives' facts
@@ -4512,7 +4513,8 @@ async function main() {
     }
     state.record = loaded.record;
     state.parallel = parallel;
-    state.people = recordPeople(loaded.record, loaded.anchorId, loaded.openPerson);
+    state.residence = recordPeople(loaded.record, loaded.anchorId, loaded.openPerson);
+    state.people = ownHousehold(state.residence);
     if (parallel) fillParallel(loaded, parallel);
     else fillSource(loaded.record);
 
@@ -4523,7 +4525,7 @@ async function main() {
     state.trusted = !!pid;
     if (!pid && recent.length) {
       const last = await storedPerson(recent[0].pid);
-      if (last && findSelf(state.people, last, false)) pid = last.pid;
+      if (last && findSelf(state.residence, last, false)) pid = last.pid;
     }
     $('fs-pid').value = pid;
     status.textContent = t('Pairing the people with the FamilySearch family…');
@@ -4564,7 +4566,7 @@ if (typeof chrome !== 'undefined' && chrome.storage) {
   $('check-changes').addEventListener('click', () => prepareAdditions());
   for (const id of ['f-title', 'g-title']) $(id).addEventListener('change', () => showFsCheck());
   for (const p of ['f', 'g']) for (const f of ['date', 'url', 'citation', 'notes']) $(p + '-' + f).addEventListener('change', () => showSourceDiffs());
-  $('other-households').addEventListener('click', () => { state.showAll = !state.showAll; showHouseholds(); });
+  $('other-households').addEventListener('click', () => { state.showAll = !state.showAll; showWaitingRows(); });
   localizePage();
   document.querySelector('.topbar').append(languageMenu());
   addVersionLink(document.querySelector('.topbar'));

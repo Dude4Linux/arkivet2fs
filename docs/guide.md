@@ -135,19 +135,22 @@ the tab stays open where it stopped, and the step's line says why: see section 1
 ## 5. A census household
 
 A census lists everyone at a residence, often several households: the farmer's
-family, his old parents, a married son, a lodger. The linker shows a row for each
-resident, under a heading per household.
+family, his old parents, a married son, a lodger. Each household is a source of its
+own, attached to its members only: the linker shows a row for each resident of the
+household you opened, and lists the other households below the rows, each with a
+**Review in the linker** link that opens it as a source of its own (with the
+FamilySearch person who lives there, when the linker found one).
 
 It pairs from the person you searched for outward through the tree: their wife and
-children first, then their parents, wherever they live at the residence, then each
+children first, then their parents, then each
 paired relative's own family. For that it reads those relatives' FamilySearch pages
 in its background window; a line above the rows says how many it paired. The census's
 own words count too: someone the census calls "hans Fader" isn't paired as a son.
 
-Households with no one from the tree, and not linked to the person's own by the census,
-are hidden; the **Show the … other households** link under the rows shows them. If you opened a
-namesake's household by mistake, the linker moves to the household where the person
-fits and says so.
+Servants, lodgers and others the census doesn't count as family wait behind the
+**Show … more at the residence** link under the rows, unless one of them is paired. If
+you opened a namesake's household by mistake, the linker moves to the household where
+the person fits and says so.
 
 Look over the pairs before you attach: the linker can only pair people the tree has.
 

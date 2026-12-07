@@ -348,41 +348,32 @@ function i18nTable() {
     'Household no. {n}': ['Husstand nr. {n}', 'Hushald nr. {n}'],
     'household no. {n}': ['husstand nr. {n}', 'hushald nr. {n}'],
     'Another household': ['En annen husstand', 'Eit anna hushald'],
-    'also': ['også', 'òg'],
+    'and {n} more': ['og {n} til', 'og {n} til'],
+    'Review in the linker': ['Gå gjennom på koblingssiden', 'Gå gjennom på koplingssida'],
+    'Each household at the residence is a source of its own, attached to its members only. The other households here:': [
+      'Hver husstand på bostedet er en egen kilde, knyttet bare til sine medlemmer. De andre husstandene her:',
+      'Kvart hushald på bustaden er ei eiga kjelde, knytt berre til sine medlemmer. Dei andre hushalda her:'],
     'the PID above': ['PID-en ovenfor', 'PID-en ovanfor'],
     'and {n} relative': ['og {n} slektning', 'og {n} slektning'],
     'and {n} relatives': ['og {n} slektninger', 'og {n} slektningar'],
     'family not known here (open the search from this person\'s FamilySearch page to have it)': [
       'familien er ikke kjent her (åpne søket fra personens side i FamilySearch for å få den)',
       'familien er ikkje kjend her (opne søket frå sida til personen i FamilySearch for å få han)'],
-    'Hide the {n} other households at the residence ({people} people), not related in the census or FamilySearch': [
-      'Skjul de {n} andre husstandene på bostedet ({people} personer), ikke i slekt i folketellingen eller FamilySearch',
-      'Skjul dei {n} andre hushalda på bustaden ({people} personar), ikkje i slekt i folketeljinga eller FamilySearch'],
-    'Hide the other household at the residence ({people} people), not related in the census or FamilySearch': [
-      'Skjul den andre husstanden på bostedet ({people} personer), ikke i slekt i folketellingen eller FamilySearch',
-      'Skjul det andre hushaldet på bustaden ({people} personar), ikkje i slekt i folketeljinga eller FamilySearch'],
-    'Show the {n} other households at the residence ({people} people), not related in the census or FamilySearch': [
-      'Vis de {n} andre husstandene på bostedet ({people} personer), ikke i slekt i folketellingen eller FamilySearch',
-      'Vis dei {n} andre hushalda på bustaden ({people} personar), ikkje i slekt i folketeljinga eller FamilySearch'],
     'Hide the {people} at the residence not related in the census or FamilySearch': [
       'Skjul de {people} på bostedet som ikke er i slekt i folketellingen eller FamilySearch',
       'Skjul dei {people} på bustaden som ikkje er i slekt i folketeljinga eller FamilySearch'],
     'Show {people} more at the residence, not related in the census or FamilySearch': [
       'Vis {people} til på bostedet, ikke i slekt i folketellingen eller FamilySearch',
       'Vis {people} til på bustaden, ikkje i slekt i folketeljinga eller FamilySearch'],
-    'Show the other household at the residence ({people} people), not related in the census or FamilySearch': [
-      'Vis den andre husstanden på bostedet ({people} personer), ikke i slekt i folketellingen eller FamilySearch',
-      'Vis det andre hushaldet på bustaden ({people} personar), ikkje i slekt i folketeljinga eller FamilySearch'],
     'The record opened was {opened}. FamilySearch {fs} fits {self}, so the source is for that household.': [
       'Oppføringen som ble åpnet, var {opened}. {fs} i FamilySearch passer med {self}, så kilden gjelder den husstanden.',
       'Oppføringa som vart opna, var {opened}. {fs} i FamilySearch passar med {self}, så kjelda gjeld det hushaldet.'],
     'The record opened was another person\'s. FamilySearch {fs} fits {self}, so the source is for that household.': [
       'Oppføringen som ble åpnet, gjaldt en annen person. {fs} i FamilySearch passer med {self}, så kilden gjelder den husstanden.',
       'Oppføringa som vart opna, galdt ein annan person. {fs} i FamilySearch passar med {self}, så kjelda gjeld det hushaldet.'],
-    'Reading the FamilySearch families of {names} to pair the others at the residence…': [
-      'Leser familiene til {names} i FamilySearch for å pare de andre på bostedet…',
-      'Les familiane til {names} i FamilySearch for å pare dei andre på bustaden…'],
-    '{paired} of {n} in the related households paired': ['{paired} av {n} i de beslektede husstandene paret', '{paired} av {n} i dei skylde hushalda para'],
+    'Reading the FamilySearch families of {names} to pair the others in the household…': [
+      'Leser familiene til {names} i FamilySearch for å pare de andre i husstanden…',
+      'Les familiane til {names} i FamilySearch for å pare dei andre i hushaldet…'],
     'Reading the FamilySearch families of {names} to pair the others in the record…': [
       'Leser FamilySearch-familiene til {names} for å pare de andre i oppføringen…',
       'Les FamilySearch-familiane til {names} for å para dei andre i oppføringa…'],
