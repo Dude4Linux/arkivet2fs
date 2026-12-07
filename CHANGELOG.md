@@ -4,6 +4,28 @@ One section per version. The release notes on GitHub come from here, so write fo
 the people who use the extension. The version is in `manifest.json` (MAJOR.MINOR.PATCH:
 fixes, new features, changes that break what users have).
 
+## 1.8.7 - 2026-12-07
+
+- **One source per household in a census:** a residence with several households (a
+  family, the old parents on føderaad, lodgers) gave one source attached to everyone
+  at the residence. The linker now shows the household you opened, and the source
+  is attached and tagged to its members only. The other households are listed under
+  the rows, each with "Review in the linker", which opens it as a source of its
+  own, with your FamilySearch person there if they live in it. Servants and lodgers
+  of the household still wait behind "Show … more at the residence".
+- **Signed out of FamilySearch:** when FamilySearch sent the linker's tab to its
+  sign-in page, the step failed. The linker now opens the sign-in in front, asks you
+  to sign in, and goes on by itself once you have.
+- **A wife's "H.":** church books write a wife's position "H." (Hustru). It was
+  offered as her occupation; it now reads "H. [wife]" in the notes and on the
+  search page, and is no occupation. A man's "H." is left as written.
+- **A residence in the clerk's spelling of the parish:** a census residence spelled
+  like the parish ("Ringsager" for Ringsaker) was taken for a farm and put before
+  the parish. It is now the parish itself, also for a church or place of death.
+- **"m j" and "u. j.":** a cottager "med Jord" or "uden Jord" abbreviated ("Husm m
+  j", "Husm. m.j.", "Skræder u. j.") now gets "[with land]" or "[without land]"
+  after it, as the written-out words already did.
+
 ## 1.8.6 - 2026-12-04
 
 - **"Already attached" no longer stalls a run:** when FamilySearch answered an attach
