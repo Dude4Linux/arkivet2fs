@@ -2126,9 +2126,20 @@ function suggestions() {
 
 // A census is paired over the whole residence: the FS person may live in another
 // household than the one opened (switchHousehold()), and the others' links name theirs
+// (kept until one of its inputs changes: switchHousehold(), suggestions() and
+// showOtherHouseholds() ask for it in turn)
+let residenceMemo = null;
 function residencePairs() {
-  return suggestResidencePairs(state.record, state.residence || state.people, state.fs, state.trees, state.trusted);
+  const key = [state.record, state.residence || state.people, state.fs, state.trees, state.trusted];
+  const names = Object.keys(state.trees || {}).join();
+  if (residenceMemo && residenceMemo.names === names && key.every((v, i) => v === residenceMemo.key[i])) return residenceMemo.result;
+  const result = suggestResidencePairs(...key);
+  residenceMemo = { key, names, result };
+  return result;
 }
+
+// A census resident's own page on DA, '' for a resident without one
+const censusPersonUrl = (p) => /^pf\d+$/.test(p.id || '') ? 'https://www.digitalarkivet.no/en/census/person/' + p.id : '';
 
 // A row paired by hand in a church record: the others paired again from it, with that
 // relative's FS family read when it may pair someone still unpaired (the bride's father
@@ -2197,17 +2208,16 @@ function showOtherHouseholds() {
   box.hidden = !isCensus() || !households.length;
   if (box.hidden) return;
   const { pairs } = state.fs ? residencePairs() : { pairs: {} };
-  const censusPage = (p) => /^pf\d+$/.test(p.id || '');
   $('households-list').replaceChildren(...households.map((h) => {
     const members = residence.filter((p) => p.household === h);
-    const paired = members.filter((p) => pairs[p.key] && censusPage(p));
-    const open = paired.find((p) => pairs[p.key] === state.fs.pid) || paired[0] || members.find(censusPage);
+    const paired = members.filter((p) => pairs[p.key] && censusPersonUrl(p));
+    const open = paired.find((p) => pairs[p.key] === state.fs.pid) || paired[0] || members.find(censusPersonUrl);
     const no = members[0].householdNo;
     const names = members.slice(0, 3).map((p) => stripNameVariants(p.name)).join(', ') +
       (members.length > 3 ? ' ' + t('and {n} more', { n: members.length - 3 }) : '');
     const item = el('li', { text: (no ? t('Household no. {n}', { n: no }) : t('Another household')) + ': ' + names + ' ' });
     if (open) {
-      const params = { rec: 'https://www.digitalarkivet.no/en/census/person/' + open.id };
+      const params = { rec: censusPersonUrl(open) };
       if (pairs[open.key]) params.pid = pairs[open.key];
       item.append(el('a', { href: 'linker.html?' + new URLSearchParams(params), target: '_blank', text: t('Review in the linker') }));
     }
@@ -2234,11 +2244,11 @@ async function switchHousehold() {
   const residence = state.residence || state.people;
   const { pairs } = residencePairs();
   const self = residence.find((p) => pairs[p.key] === state.fs.pid);
-  if (!self || !self.household || !/^pf\d+$/.test(self.id || '')) return false;
+  if (!self || !self.household || !censusPersonUrl(self)) return false;
   const opened = residence.find((p) => p.current);
   let loaded;
   try {
-    loaded = await loadFromDA('https://www.digitalarkivet.no/en/census/person/' + self.id);
+    loaded = await loadFromDA(censusPersonUrl(self));
   } catch (e) {
     console.warn('arkivet2fs: could not read ' + self.id, e);
     return false;
@@ -2272,12 +2282,12 @@ const MAX_TREE_ROUNDS = 3;
 async function readResidence(need, generation) {
   const status = $('tree-status');
   status.classList.remove('near');
-  const asked = new Set();
+  const tried = new Set();
   const failed = [];
-  for (let round = 0; round < MAX_TREE_ROUNDS && need.length && asked.size < MAX_TREE_READS; round++) {
-    const pids = treesToRead(need, asked).slice(0, MAX_TREE_READS - asked.size);
+  for (let round = 0; round < MAX_TREE_ROUNDS && need.length && tried.size < MAX_TREE_READS; round++) {
+    const pids = treesToRead(need, tried).slice(0, MAX_TREE_READS - tried.size);
     if (!pids.length) break;
-    for (const p of pids) asked.add(p);
+    for (const p of pids) tried.add(p);
     const names = pids.map((p) => (treePool(state.fs, state.trees).find((tree) => tree.pid === p) || { name: p }).name);
     status.hidden = false;
     status.textContent = t(isCensus() ? 'Reading the FamilySearch families of {names} to pair the others in the household…'
@@ -2303,14 +2313,14 @@ async function readResidence(need, generation) {
   if (!$('linker').hidden) readDetails();  // the newly paired relatives' facts
 }
 
-// Whose families to read: paired relatives in a household with residents still
-// unpaired; when there are none, the two eldest (a parent's family reaches furthest)
-function treesToRead(need, asked) {
+// Whose families to read: paired relatives among the rows while someone named is
+// still unpaired; else the two eldest (a parent's family reaches furthest)
+function treesToRead(need, tried) {
   const rows = state.rows;
-  const open = new Set(rows.filter((r) => !r.pid() && r.person.name).map((r) => r.person.household));
-  const who = need.filter((p) => !asked.has(p) && !state.trees[p]).map((pid) => {
+  const open = rows.some((r) => !r.pid() && r.person.name);
+  const who = need.filter((p) => !tried.has(p) && !state.trees[p]).map((pid) => {
     const row = rows.find((r) => r.pid() === pid);
-    return { pid, near: row && open.has(row.person.household), year: row ? birthYearOf(row.person, state.record) || 9999 : 9999 };
+    return { pid, near: Boolean(row) && open, year: row ? birthYearOf(row.person, state.record) || 9999 : 9999 };
   });
   // A child at the census heads no household there: their FS family pairs no one new
   const recordYear = recordYearOf(state.record) || 0;
@@ -2403,7 +2413,7 @@ async function readInTab(tabId, pid) {
       if (answer) return answer;
     } catch (e) { /* the content script isn't there yet */ }
     // FS sent the tab to sign in after its page loaded
-    if (asked.has(tabId) && await tabAtSignIn(tabId)) {
+    if (await sentToSignIn(tabId)) {
       try {
         await backAfterSignIn(tabId);
       } catch (e) {
@@ -2600,12 +2610,13 @@ async function openTab(url) {
   await waitForLoad(tab.id);
   await settled(tab.id);
   asked.set(tab.id, { url, active: true });
-  if (onFamilySearch(url) && await tabAtSignIn(tab.id)) await backAfterSignIn(tab.id);
+  if (onFamilySearch(url) && await sentToSignIn(tab.id)) await backAfterSignIn(tab.id);
   return tab.id;
 }
 
 // The FS tab run() worked in, closed, and the linker's own tab brought forward
 async function closeWorkTab(tabId) {
+  asked.delete(tabId);
   await chrome.tabs.remove(tabId).catch(() => {});  // the user may have closed it
   await backToLinker();
 }
@@ -2638,7 +2649,7 @@ async function navigate(tabId, url, active = true, again = true) {
     await settled(tabId);
     asked.set(tabId, { url, active });
     // signed out: FS's page sent the tab to sign in; the page again once signed in
-    if (again && onFamilySearch(url) && await tabAtSignIn(tabId)) await backAfterSignIn(tabId);
+    if (again && onFamilySearch(url) && await sentToSignIn(tabId)) await backAfterSignIn(tabId);
     return;
   }
 }
@@ -2655,16 +2666,12 @@ const asked = new Map();
 // Whether an address is FS's sign-in: its /auth/ pages, or none (a site the extension
 // can't read, as FS's sign-in page)
 function atSignIn(address) {
-  if (!address) return true;
-  try {
-    const url = new URL(address);
-    return url.hostname === 'www.familysearch.org' && url.pathname.startsWith('/auth/');
-  } catch (e) {
-    return false;
-  }
+  return !address || (onFamilySearch(address) && new URL(address).pathname.startsWith('/auth/'));
 }
 
-async function tabAtSignIn(tabId) {
+// Whether FS sent a tab the linker sent to a page (navigate(), openTab()) to its sign-in
+async function sentToSignIn(tabId) {
+  if (!asked.has(tabId)) return false;
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   return !!tab && atSignIn(tab.url);
 }
@@ -2753,14 +2760,16 @@ async function step(tabId, name, args, again = true) {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['fs_attach.js'] });
   } catch (e) {
     // the tab sent to sign in meanwhile: no access to the page
-    if (again && asked.has(tabId) && await tabAtSignIn(tabId)) return resumed();
+    if (again && await sentToSignIn(tabId)) return resumed();
     throw e;
   }
   const answer = await Promise.race([
     chrome.tabs.sendMessage(tabId, { linker: name, args }),
     new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: t('FamilySearch did not answer in time.') }), 120000))
   ]);
-  if (!(answer && answer.ok) && again && asked.has(tabId) && await tabAtSignIn(tabId)) return resumed();
+  // (a step that may have saved before it failed isn't run again: factStep()'s rule)
+  const rerun = !answer || !ONCE_SAVED.has(name) || answer.unsaved;
+  if (!(answer && answer.ok) && again && rerun && await sentToSignIn(tabId)) return resumed();
   if (!answer) return { ok: false, error: t('FamilySearch did not answer.') };
   return answer.ok ? answer : { ...answer, error: fsMessage(answer.error) };
 }
@@ -3163,7 +3172,7 @@ async function hiddenTab() {
     id: tab.id,
     show: () => { console.info('arkivet2fs: FamilySearch is read in a window on top for a moment'); return chrome.windows.update(win.id, { focused: true }).catch(() => {}); },
     back: async () => { if (here) await chrome.windows.update(here.windowId, { focused: true }).catch(() => {}); },
-    close: () => chrome.windows.remove(win.id).catch(() => {})
+    close: () => { asked.delete(tab.id); return chrome.windows.remove(win.id).catch(() => {}); }
   };
 }
 
@@ -4061,10 +4070,9 @@ function newPersonRelations(row) {
   const me = people.indexOf(row.person);
   const paired = state.rows.filter((r) => r !== row && PID_PATTERN.test(r.pid()));
   const seen = (r) => {
-    // A census: within the household (a grandchild's parents are the head's son and
-    // his wife, not the head and his)
+    // A census: within the household's own relations (a grandchild's parents are the
+    // head's son and his wife, not the head and his)
     if (isCensus()) {
-      if (r.person.household !== row.person.household) return { child: false, spouse: false, parent: false };
       const found = householdRelatives(state.record, people, r.person);
       const has = (list) => list.includes(row.person);
       return { child: has(found.child), spouse: has(found.spouse), parent: has(found.father) || has(found.mother) };
@@ -4439,7 +4447,7 @@ function linkerReport() {
   const people = (state.rows || []).map((row) => {
     const pid = row.pid();
     const tree = row.tree() || (PID_PATTERN.test(pid) ? { pid, name: '' } : null);
-    const lines = ['- ' + row.label() + ' (' + (row.person.roleEnglish || row.person.role || '?') + (row.person.household ? ', household ' + row.person.household : '') + ')'
+    const lines = ['- ' + row.label() + ' (' + (row.person.roleEnglish || row.person.role || '?') + ')'
       + (row.node.hidden ? ' [hidden]' : '') + ' → ' + (pid ? pid + (tree && tree.relation ? ' (' + relationLabel(tree) + ')' : '') : 'not attached')
       + (row.touched() ? ' [chosen by hand]' : '')];
     const say = (label, text) => { if (text) lines.push('  - ' + label + ': ' + text); };

@@ -339,7 +339,7 @@ function watchDone() {
 // Søstersøn [sister's son]")
 function positionText(hit) {
   if (uiLanguage() !== 'en') return hit.position;
-  return positionInEnglish(hit.position, womanInRecord(hit), hit.type === 'Census' ? positionWords().relatives : []);
+  return positionInEnglish(hit.position, /^\s*H\./.test(hit.position || '') && womanInRecord(hit), hit.type === 'Census' ? positionWords().relatives : []);
 }
 
 function hitRow(hit) {

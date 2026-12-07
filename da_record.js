@@ -898,12 +898,9 @@ function extractRecord(document, pageUrl) {
       const merged = new Set();
       const names = noteNames(fields);
       // a woman by her Gender field, else her role or patronymic: her "H." is a wife's
-      const own = function(label) {
-        const field = fields.find(function(f) { return f.label.toLowerCase() === label; });
-        return field ? field.value : '';
-      };
-      const woman = /^[kf]$/i.test(own('gender')) || (!own('gender') &&
-        womanInRecord({ role: own('role'), name: [own('given name') || own('first name'), own('last name')].join(' ') }));
+      const own = fieldMap(fields);
+      const woman = /^[kf]$/i.test(own.gender || '') || (!own.gender &&
+        womanInRecord({ role: own.role || '', name: [own['given name'] || own['first name'], own['last name']].join(' ') }));
       const values = fields.map(function(field, i) {
         if (names && i in names) return names[i];
         const m = field.label.match(/^date of (.+)$/i);
@@ -1111,8 +1108,7 @@ function extractRecord(document, pageUrl) {
     // Extract primary person details from always-visible section
     const primaryDetails = extractPrimaryPersonDetails();
 
-    const ownFields = {};
-    for (const field of primaryDetails.fields) ownFields[field.label.toLowerCase()] = field.value;
+    const ownFields = fieldMap(primaryDetails.fields);
 
     // An emigrant protocol lists all its emigrants, 50 at a time ("Load more"), so
     // the open person (no. 0064) is often not among the persons shown: add them
