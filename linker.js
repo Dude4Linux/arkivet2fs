@@ -19,6 +19,8 @@
 // birthYearOf() (da_verify.js).
 
 const SOURCEBOX_URL = 'https://www.familysearch.org/en/tree/sources/sourceBox';
+// FS's own way to its sign-in page (where its pages send a signed-out user), back to the SourceBox
+const SIGN_IN_URL = 'https://www.familysearch.org/auth/familysearch/login?returnUrl=' + encodeURIComponent(SOURCEBOX_URL);
 const personSourcesUrl = (pid) => 'https://www.familysearch.org/en/tree/person/sources/' + encodeURIComponent(pid);
 
 // FS's vital tags (the tag dialog's chips: source-vital-tag-chip-<Name>), and a
@@ -2399,6 +2401,14 @@ async function readInTab(tabId, pid) {
       ]);
       if (answer) return answer;
     } catch (e) { /* the content script isn't there yet */ }
+    // FS sent the tab to sign in after its page loaded
+    if (asked.has(tabId) && await tabAtSignIn(tabId)) {
+      try {
+        await backAfterSignIn(tabId);
+      } catch (e) {
+        return { error: e.message || String(e) };
+      }
+    }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   return { error: t('FamilySearch did not answer.') };
@@ -2588,6 +2598,8 @@ async function openTab(url) {
   const tab = await chrome.tabs.create({ url, active: true, index: here ? here.index + 1 : undefined });
   await waitForLoad(tab.id);
   await settled(tab.id);
+  asked.set(tab.id, { url, active: true });
+  if (onFamilySearch(url) && await tabAtSignIn(tab.id)) await backAfterSignIn(tab.id);
   return tab.id;
 }
 
@@ -2609,7 +2621,7 @@ async function backToLinker() {
 // ("Navigation rejected.", nothing more said, while FS's page is busy), so it's tried
 // again a moment later. `active` brings the tab forward in its window (run()'s tab: a
 // tab in the background has its timers throttled); a hidden tab is alone in its window.
-async function navigate(tabId, url, active = true) {
+async function navigate(tabId, url, active = true, again = true) {
   for (let attempt = 1; ; attempt++) {
     const loaded = waitForLoad(tabId);
     try {
@@ -2623,27 +2635,131 @@ async function navigate(tabId, url, active = true) {
     }
     await loaded;
     await settled(tabId);
+    asked.set(tabId, { url, active });
+    // signed out: FS's page sent the tab to sign in; the page again once signed in
+    if (again && onFamilySearch(url) && await tabAtSignIn(tabId)) await backAfterSignIn(tabId);
     return;
   }
 }
 
 const NAVIGATE_TRIES = 3;
 
+// --- Signing in to FamilySearch. A signed-out user's FS page sends the tab to FS's
+// sign-in (/auth/…, then ident.familysearch.org, a site the extension can't read: the tab
+// has no url). The linker waits for the user to sign in, then goes on where it was.
+
+// The page each FS tab was last sent to (navigate(), openTab()), and whether it's in front
+const asked = new Map();
+
+// Whether an address is FS's sign-in: its /auth/ pages, or none (a site the extension
+// can't read, as FS's sign-in page)
+function atSignIn(address) {
+  if (!address) return true;
+  try {
+    const url = new URL(address);
+    return url.hostname === 'www.familysearch.org' && url.pathname.startsWith('/auth/');
+  } catch (e) {
+    return false;
+  }
+}
+
+async function tabAtSignIn(tabId) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  return !!tab && atSignIn(tab.url);
+}
+
+// The user signed in, then the tab sent to its page again; throws when the user closes
+// the sign-in tab
+async function backAfterSignIn(tabId) {
+  const page = asked.get(tabId);
+  await signIn(page.active ? tabId : null);
+  await navigate(tabId, page.url, page.active, false);
+}
+
+// One sign-in at a time, which every FS tab waiting for it shares. A tab in front (run()'s)
+// shows the sign-in page itself; for a hidden one, FS's sign-in opens in a tab next to the
+// linker's (with its address bar, as a sign-in page should be), closed once signed in
+let signingIn = null;
+function signIn(tabId = null) {
+  if (!signingIn) signingIn = waitForSignIn(tabId).finally(() => { signingIn = null; });
+  return signingIn;
+}
+
+async function waitForSignIn(tabId) {
+  const status = $('status');
+  const shown = !status.hidden;  // main()'s stages, else the run's log
+  const before = status.textContent;
+  const note = t('Please sign in to FamilySearch in its tab; the linker goes on once you have.');
+  if (shown) status.textContent = note;
+  else log(note);
+  let own = null;
+  if (tabId === null) {
+    const here = await chrome.tabs.getCurrent();
+    own = await chrome.tabs.create({ url: SIGN_IN_URL, active: true, index: here ? here.index + 1 : undefined });
+    tabId = own.id;
+  }
+  try {
+    await signedIn(tabId);
+  } finally {
+    if (own) await closeWorkTab(own.id);
+    if (shown) status.textContent = before;
+  }
+  if (!shown) log(t('Signed in to FamilySearch.'), 'ok');
+}
+
+// Until the tab is on an FS page other than the sign-in, loaded
+function signedIn(tabId) {
+  return new Promise((resolve, reject) => {
+    const done = (end) => {
+      chrome.tabs.onUpdated.removeListener(updated);
+      if (chrome.tabs.onRemoved) chrome.tabs.onRemoved.removeListener(removed);
+      end();
+    };
+    const check = () => chrome.tabs.get(tabId).then((tab) => {
+      if (tab.status !== 'loading' && onFamilySearch(tab.url) && !atSignIn(tab.url)) done(resolve);
+    }, () => removed(tabId));
+    const updated = (id) => { if (id === tabId) check(); };
+    const removed = (id) => {
+      if (id === tabId) done(() => reject(new Error(t('The FamilySearch tab was closed before you signed in.'))));
+    };
+    chrome.tabs.onUpdated.addListener(updated);
+    if (chrome.tabs.onRemoved) chrome.tabs.onRemoved.addListener(removed);
+    check();  // signed in already
+  });
+}
+
 // One step in the FS tab (fs_attach.js), answered within two minutes; only while the
 // tab is still on FamilySearch (the user may have taken it elsewhere)
-async function step(tabId, name, args) {
+async function step(tabId, name, args, again = true) {
   const tab = await chrome.tabs.get(tabId);
+  // FS sent the tab to sign in after its page loaded: once signed in, the page again
+  const resumed = async () => {
+    try {
+      await backAfterSignIn(tabId);
+    } catch (e) {
+      return { ok: false, error: e.message || String(e) };
+    }
+    return step(tabId, name, args, false);
+  };
+  if (again && atSignIn(tab.url) && asked.has(tabId)) return resumed();
   if (!onFamilySearch(tab.url)) {
     // (no url: a site the extension has no access to, as FS's sign-in page)
     console.info('arkivet2fs: the FamilySearch tab is not on FamilySearch for ' + name + ' (' + (tab.url || 'no address') + ', ' + tab.status + ')');
     return { ok: false, error: tab.url ? t('The FamilySearch tab is no longer on FamilySearch.')
       : t('The FamilySearch tab is on a page the extension cannot read, perhaps the sign-in page. Please sign in to FamilySearch and try again.') };
   }
-  await chrome.scripting.executeScript({ target: { tabId }, files: ['fs_attach.js'] });
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['fs_attach.js'] });
+  } catch (e) {
+    // the tab sent to sign in meanwhile: no access to the page
+    if (again && asked.has(tabId) && await tabAtSignIn(tabId)) return resumed();
+    throw e;
+  }
   const answer = await Promise.race([
     chrome.tabs.sendMessage(tabId, { linker: name, args }),
     new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: t('FamilySearch did not answer in time.') }), 120000))
   ]);
+  if (!(answer && answer.ok) && again && asked.has(tabId) && await tabAtSignIn(tabId)) return resumed();
   if (!answer) return { ok: false, error: t('FamilySearch did not answer.') };
   return answer.ok ? answer : { ...answer, error: fsMessage(answer.error) };
 }

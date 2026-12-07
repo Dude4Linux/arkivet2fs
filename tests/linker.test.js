@@ -395,6 +395,99 @@ test('step(): a tab the extension can\'t read (FS\'s sign-in page) asks to sign 
   assert.equal(elsewhere.error, 'The FamilySearch tab is no longer on FamilySearch.');
 });
 
+// A browser signed out of FS: an FS page asked for sends the tab to FS's sign-in (a site
+// the extension can't read: no url) until signIn() is called
+function signedOutFs(answer = () => ({ ok: true })) {
+  const FS = 'https://www.familysearch.org/';
+  const fs = { signedOut: true, urls: {}, created: [], closed: [], answers: 0 };
+  const updated = new Set();
+  const removed = new Set();
+  const fire = (id) => setTimeout(() => updated.forEach((fn) => fn(id, { status: 'complete' })), 0);
+  fs.signIn = (id) => { fs.signedOut = false; fs.urls[id] = 'https://www.familysearch.org/en/tree/sources/sourceBox'; fire(id); };
+  fs.close = (id) => removed.forEach((fn) => fn(id));
+  fs.chrome = {
+    windows: { async update() {} },
+    scripting: { async executeScript() { return []; } },
+    tabs: {
+      async getCurrent() { return { id: 1, index: 0, windowId: 8 }; },
+      async create({ url, active }) { fs.created.push({ url, active }); fs.urls[2] = ''; fire(2); return { id: 2 }; },
+      async update(id, { url }) {
+        if (url) { fs.urls[id] = fs.signedOut && url.startsWith(FS) ? '' : url; fire(id); }
+        return { id };
+      },
+      async get(id) { return { id, url: fs.urls[id], status: 'complete' }; },
+      async remove(id) { fs.closed.push(id); },
+      async sendMessage(id) { fs.answers++; return answer(fs, id); },
+      onUpdated: { addListener: (fn) => updated.add(fn), removeListener: (fn) => updated.delete(fn) },
+      onRemoved: { addListener: (fn) => removed.add(fn), removeListener: (fn) => removed.delete(fn) }
+    }
+  };
+  return fs;
+}
+const until = async (ok) => { while (!ok()) await new Promise((resolve) => setTimeout(resolve, 0)); };
+
+test('navigate(): signed out of FS, the sign-in opens in a tab of its own; the hidden tab goes on once signed in', async () => {
+  const fs = signedOutFs();
+  const w = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome: fs.chrome, fast: true });
+  const $ = (id) => w.document.getElementById(id);
+  $('status').hidden = false;
+  $('status').textContent = 'Checking your SourceBox on FamilySearch…';
+  const page = 'https://www.familysearch.org/en/tree/person/details/TEST-LAR';
+  const going = w.navigate(3, page, false);
+  await until(() => fs.created.length);
+  assert.deepEqual(plain(fs.created), [{ url: 'https://www.familysearch.org/auth/familysearch/login?returnUrl=https%3A%2F%2Fwww.familysearch.org%2Fen%2Ftree%2Fsources%2FsourceBox', active: true }]);
+  assert.match($('status').textContent, /^Please sign in to FamilySearch in its tab/);
+  fs.signIn(2);
+  await going;
+  assert.equal(fs.urls[3], page);  // the page asked for again
+  assert.deepEqual(plain(fs.closed), [2]);  // the sign-in tab closed
+  assert.equal($('status').textContent, 'Checking your SourceBox on FamilySearch…');
+  // signed in: nothing more opens
+  await w.navigate(3, page, false);
+  assert.equal(fs.created.length, 1);
+});
+
+test('step(): the sign-in tab closed is the step\'s error', async () => {
+  const fs = signedOutFs();
+  const w = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome: fs.chrome, fast: true });
+  w.Element.prototype.scrollIntoView = () => {};  // not in jsdom
+  w.document.getElementById('status').hidden = true;
+  const going = w.navigate(3, 'https://www.familysearch.org/en/tree/sources/sourceBox', false).catch((e) => e);
+  await until(() => fs.created.length);
+  fs.close(2);
+  assert.equal((await going).message, 'The FamilySearch tab was closed before you signed in.');
+  // a step on that tab: the sign-in asked for again, closed again
+  const stepping = w.step(3, 'findSource', {});
+  await until(() => fs.created.length === 2);
+  fs.close(2);
+  const answer = await stepping;
+  assert.equal(answer.ok, false);
+  assert.equal(answer.error, 'The FamilySearch tab was closed before you signed in.');
+  assert.equal(fs.answers, 0);  // never asked FS
+});
+
+test('step(): run()\'s tab sent to sign in during a step waits in that tab, then runs the step again', async () => {
+  // signed in at first; FS signs the user out while the step runs
+  const fs = signedOutFs((fs, id) => {
+    if (fs.answers === 1) { fs.signedOut = true; fs.urls[id] = ''; return undefined; }
+    return { ok: true, sources: [] };
+  });
+  fs.signedOut = false;
+  const w = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome: fs.chrome, fast: true });
+  w.Element.prototype.scrollIntoView = () => {};  // not in jsdom
+  const $ = (id) => w.document.getElementById(id);
+  $('status').hidden = true;  // the run's log, then
+  await w.navigate(5, 'https://www.familysearch.org/en/tree/sources/sourceBox');
+  const stepping = w.step(5, 'findSource', { title: 'x' });
+  await until(() => [...$('log').children].some((li) => /^Please sign in/.test(li.textContent)));
+  fs.signIn(5);
+  const answer = await stepping;
+  assert.equal(answer.ok, true);
+  assert.equal(fs.answers, 2);  // the step again, once signed in
+  assert.equal(fs.created.length, 0);  // no other tab: the one in front shows the sign-in
+  assert.equal($('log').lastElementChild.textContent, 'Signed in to FamilySearch.');
+});
+
 // --- An entry in both church books: the 1846 baptism, and the same entry as the
 // clerk's book might have it (the mother's surname abbreviated, its own ID and source)
 const MINISTERIAL = { archive: 'AV/SAK-0000-0001: Vågå prestekontor', book: 'Ministerialbok A-13', reference: 'AV/SAK-0000-0001/F/Fa/L0013', series: 'ministerial' };
