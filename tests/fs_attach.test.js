@@ -523,13 +523,15 @@ const FS_LISTS = {
   '16 jul 1846': [['16 July 1846']],
 };
 
-// `children`: PIDs the couple's card shows as their children already
-function personPage({ matches = [], afterCreate = 'card', lists = null, children = [] } = {}) {
+// `children`: PIDs the couple's card shows as their children already (`asFs`: as FS
+// shows a row, the PID with its spelling after it and no link)
+function personPage({ matches = [], afterCreate = 'card', lists = null, children = [], asFs = false } = {}) {
   const page = attachPage('https://www.familysearch.org/en/tree/person/details/TEST-HAL',
     '<section data-testid="section-card-family">' +
     '<div data-testid="family-TEST-HAL_TEST-AST"><div data-testid="couple-persons"><a href="/tree/person/details/TEST-HAL">Halvor Larsen</a>' +
     '<a href="/tree/person/details/TEST-AST">Astri Larsdatter</a></div>' +
-    children.map((pid) => `<div data-testid="child-person"><a href="/tree/person/details/${pid}">Lars Halvorsen</a></div>`).join('') +
+    children.map((pid) => `<div data-testid="child-person">${asFs ? `<span data-testid="fullName">Lars Halvorsen</span><span data-testid="pid">${pid}</span><span>${spelled(pid).slice(pid.length)}</span>`
+      : `<a href="/tree/person/details/${pid}">Lars Halvorsen</a>`}</div>`).join('') +
     '<button data-testid="add-child">Add Child</button></div>' +
     '<button data-testid="add-spouse">Add Spouse</button><button data-testid="add-parent">Add Parent</button></section>');
   const { w } = page;
@@ -697,6 +699,14 @@ test('addMatch(): a child the couple\'s card has already: FS\'s dialog cancelled
   assert.deepEqual(plain(answer), { ok: true, already: true });
   assert.equal(filled.matched, undefined);
   assert.equal(filled.cancelled, true);
+});
+
+test('addMatch(): a child the couple\'s card shows with the PID spelled out after it, no link, is there already', async () => {
+  const { step, filled } = personPage({ matches: MATCHES, children: ['TEST-LA2'], asFs: true });
+  await step('findPerson', { relation: 'child', anchor: 'TEST-HAL', other: 'TEST-AST', person: LARS });
+  const answer = await step('addMatch', { pid: 'TEST-LA2', relation: 'child', anchor: 'TEST-HAL', other: 'TEST-AST' });
+  assert.deepEqual(plain(answer), { ok: true, already: true });
+  assert.equal(filled.matched, undefined);
 });
 
 test('addMatch(): a PID FS doesn\'t list among its matches is not added', async () => {

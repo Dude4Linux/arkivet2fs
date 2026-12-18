@@ -526,12 +526,12 @@ if (!window.__arkivet2fsAttach) {
     const s = String(text || '').toUpperCase();
     const found = [];
     for (const m of s.matchAll(/(?<![A-Z0-9])([A-Z0-9]{4})-([A-Z0-9]{2,4})/g)) {
-      const lengths = [...Array(m[2].length - 1).keys()].map((i) => m[2].length - i);
-      const at = (k) => [m[1] + '-' + m[2].slice(0, k), s.slice(m.index + 5 + k)];
-      const spelled = lengths.find((k) => { const [pid, rest] = at(k); return rest.startsWith(pid.replace('-', '').split('').join(' ')); });
-      const plain = lengths.find((k) => !/^[A-Z0-9]/.test(at(k)[1]));
-      const k = spelled || plain;
-      if (k) found.push(at(k)[0]);
+      const pid = (k) => m[1] + '-' + m[2].slice(0, k);
+      const after = (k) => s.slice(m.index + m[1].length + 1 + k);
+      const lengths = [4, 3, 2].filter((k) => k <= m[2].length);
+      const k = lengths.find((k) => after(k).startsWith((m[1] + m[2].slice(0, k)).split('').join(' '))) ||
+        lengths.find((k) => !/^[A-Z0-9]/.test(after(k)));
+      if (k) found.push(pid(k));
     }
     return found;
   }
@@ -953,8 +953,7 @@ if (!window.__arkivet2fsAttach) {
     }
     for (const el of document.querySelectorAll('[data-testid="pid"], [data-testid^="family-"]')) {
       if (dialog && dialog.contains(el)) continue;
-      if (el.getAttribute('data-testid') === 'pid') { for (const pid of pidsInText(el.textContent)) pids.add(pid); continue; }
-      for (const m of (el.getAttribute('data-testid') || '').matchAll(/[A-Z0-9]{4}-[A-Z0-9]{2,4}/gi)) pids.add(m[0].toUpperCase());
+      for (const pid of pidsInText(el.getAttribute('data-testid') === 'pid' ? el.textContent : el.getAttribute('data-testid'))) pids.add(pid);
     }
     return pids;
   }
@@ -996,7 +995,7 @@ if (!window.__arkivet2fsAttach) {
       .filter((c) => !(dialog && dialog.contains(c)) && /^family-[A-Z0-9]{4}-[A-Z0-9]{2,4}(_[A-Z0-9-]+)?$/i.test(c.getAttribute('data-testid')))
       .map((c) => ({ ids: c.getAttribute('data-testid').replace(/^family-/, '').toUpperCase().split('_'), node: c }));
   }
-  const cardHas = (card, pid) => new RegExp('\\b' + pid + '\\b').test(card.node.textContent) ||
+  const cardHas = (card, pid) => [...card.node.querySelectorAll('[data-testid="pid"]')].some((e) => pidsInText(e.textContent).includes(pid)) ||
     [...card.node.querySelectorAll('a[href*="/tree/person/"]')].some((a) => (a.getAttribute('href') || '').toUpperCase().includes(pid));
 
   // Whether the page (the anchor's) shows `pid` in the relation already: a child in
@@ -1415,7 +1414,7 @@ if (!window.__arkivet2fsAttach) {
   function whichFact(all, type, match, place) {
     const words = matchWords(match);
     const at = clean(place).toLowerCase();
-    const one = (list) => only(list) || (at && list.length > 1 && only(list.filter((e) => clean((byTestId('conclusion-place', e) || {}).textContent).toLowerCase() === at))) || null;
+    const one = (list) => only(list) || (at ? only(list.filter((e) => clean((byTestId('conclusion-place', e) || {}).textContent).toLowerCase() === at)) : null);
     const nameOf = (e) => clean((byTestId('conclusion-name-template', e) || {}).textContent).toLowerCase();
     const year = words.find((w) => /^\d{4}$/.test(w));
     // the name without a record's permanent ID (one in the reason tells an update's fact)

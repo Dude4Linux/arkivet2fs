@@ -3479,7 +3479,7 @@ function onTreeAlready(tree, a) {
     const want = reasonFrom(a.reason);
     const found = (facts || []).filter((x) => x && x.from && (x.from.id === a.from || reasonFrom(x.from.reason) === want));
     // of two, the one at the addition's place (factAdditions()'s choice)
-    const f = found.find((x) => placeText(x.place) === placeText(v.place)) || found[0];
+    const f = found.find((x) => sameFsPlace(x.place, v.place)) || found[0];
     if (!f || reasonFrom(f.from.reason) !== want) return false;
     if (a.reasonOnly) return true;
   }

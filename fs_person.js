@@ -10,6 +10,9 @@
   const PERSON_PATH = /\/tree\/person\/details\/([A-Z0-9]{4}-[A-Z0-9]{3,4})/i;
   const ENTRY_TESTID = 'search-digitalarkivet';
   const LABEL = 'Digital Arkivet';
+  // The family cards, `family-<PID>[_<PID>]`; FS wraps each person row in them in a
+  // `family-member-<PID>` too (seen 2026-12-18), which isn't a family
+  const FAMILY_CARDS = '[data-testid="section-card-family"] [data-testid^="family-"]:not([data-testid^="family-member-"])';
 
   const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 
@@ -105,16 +108,12 @@
       .filter(el => title.test(text(el.querySelector('[data-testid="conclusion-title"]'))))].map(conclusionValue);
 
     // Family cards: the person is in the couple on their own families (spouse +
-    // children), and among the children on their parents' family. A card is
-    // `family-<PID>[_<PID>]`; FS also wraps each person row in it in a
-    // `family-member-<PID>` (seen 2026-12-18), which isn't a family: read as one, the
-    // wife's row was the husband's parents' card (his mother, no father)
+    // children), and among the children on their parents' family (FAMILY_CARDS: a
+    // wife's row read as a card was the husband's parents', his mother and no father)
     let father = null;
     let mother = null;
     const families = [];
-    const cards = [...doc.querySelectorAll('[data-testid="section-card-family"] [data-testid^="family-"]')]
-      .filter(card => /^family-[A-Z0-9]{4}-[A-Z0-9]{2,4}(_[A-Z0-9]{4}-[A-Z0-9]{2,4})?$/i.test(card.getAttribute('data-testid')));
-    for (const card of cards) {
+    for (const card of doc.querySelectorAll(FAMILY_CARDS)) {
       const couple = [...card.querySelectorAll('[data-testid="couple-persons"] [data-testid="person"]')].map(familyMember);
       const children = [...card.querySelectorAll('[data-testid="child-person"]')]
         .map(c => familyMember(c.querySelector('[data-testid="person"]') || c));
@@ -178,7 +177,7 @@
     while (Date.now() - start < 20000) {
       if (PERSON_PATH.test(location.pathname) && document.querySelector('[data-testid="conclusionDisplay:NAME"]')) {
         named = named || Date.now();
-        if (document.querySelector('[data-testid="section-card-family"] [data-testid^="family-"]') || Date.now() - named > 5000) {
+        if (document.querySelector(FAMILY_CARDS) || Date.now() - named > 5000) {
           await sleep(600);  // the cards fill in
           return { person: gatherPerson() };
         }
