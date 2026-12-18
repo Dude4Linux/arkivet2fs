@@ -896,6 +896,15 @@ function dateSlip(person, record, full, da = recordFacts(person, record)) {
   const baptism = baptismAfterBirth(c.date, born);
   return baptism && { baptized: c.date, born, fromFs: !own, baptism, birth: birthBeforeBaptism(born, c.date) };
 }
+// FS's christening on the day of birth the record gives, where the record gives the
+// baptism's year alone (FS's `fs`, parsed): the birth date copied into the christening,
+// not a baptism on the day of birth, so the record's year is offered (factAdditions())
+// and the christening is near at best (compareFact()), never FS's day under this source
+function birthDayChristening(da, fs) {
+  const born = da.Birth && da.Birth.date, baptized = da.Christening && da.Christening.date;
+  return Boolean(born && born.month && born.day && baptized && baptized.year && !baptized.day && fs && fs.exact &&
+    fs.year === born.year && fs.month === born.month && fs.day === born.day);
+}
 // The user's reading of a row's slip: 'baptism' (its year is wrong), 'birth', or '' (not sure)
 function slipChoice(person) {
   return (state.slipChoices || {})[person.key] || '';
@@ -1150,6 +1159,7 @@ function compareFact(fact, da, fs, person, tree, record, name) {
   if (fact === 'Sex') return da.value && fs.value ? (da.value === fs.value ? 'same' : 'differs') : '';
   if (!da.year || !fs.year) return '';
   const mark = dateMark(fact, da, fs);
+  if (fact === 'Christening' && mark === 'same' && person && record && birthDayChristening(recordFacts(person, record), fs.date)) return 'near';
   // a renamed town under another name than the year's ("Halden, Østfold, Norway" for
   // 1858) is near at best: the linker offers the town of the year
   const place = fs.place && placeText(norwegianSpelling(fs.place));
@@ -1534,7 +1544,9 @@ function factAdditions(person, record, tree, name, opts = {}) {
     const placeOnly = fs && String(fs.date || '').trim() && !String(fs.place || '').trim() && cleanPlace(vitalPlace[fact][0]);
     if (!f.year && !placeOnly) continue;
     const date = !f.year ? null : f.date && f.date.year ? f.date : { year: f.year };
-    const value = { date: mergeDate(date, f.approx || !(f.date && f.date.year), fs && fs.date), place: mergePlace(...[vitalPlace[fact][0], fs && fs.place, record].concat(vitalPlace[fact].slice(1))) };
+    // (FS's christening on the record's day of birth is the birth's date, not kept)
+    const fsDate = fact === 'Christening' && fs && birthDayChristening(da, parseFsDate(fs.date)) ? '' : fs && fs.date;
+    const value = { date: mergeDate(date, f.approx || !(f.date && f.date.year), fsDate), place: mergePlace(...[vitalPlace[fact][0], fs && fs.place, record].concat(vitalPlace[fact].slice(1))) };
     // a renamed town by its name of the fact's year, also where FS has it by another
     // ("Halden, Østfold, Norway" for a birth in 1875: Fredrikshald, Smaalenene)
     value.place = townOfYear(value.place, (parseFsDate(value.date || '') || {}).year || f.year || year);

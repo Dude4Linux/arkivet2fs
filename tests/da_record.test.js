@@ -38,6 +38,29 @@ test('a baptism: the child, the parents, the date of birth with the year', () =>
   assert.equal(r.sourceUrl, 'https://www.digitalarkivet.no/en/source/9002');
 });
 
+// DA sometimes files a child's only name as the last name (no given name): that's the
+// given name, not a surname, so the title still names the parent
+test('a baptism with the child\'s name in the Last name field alone: "son of" the father', () => {
+  const file = 'da/baptism-1846.html';
+  const doc = fixtureDoc(w, file);
+  for (const d of doc.querySelectorAll('div')) {
+    if (d.textContent.trim() === 'Given name:') d.nextElementSibling.textContent = '-';
+    if (d.textContent.trim() === 'Last name:') d.nextElementSibling.textContent = 'Lars';
+  }
+  const r = plain(w.extractRecord(doc, fixtureUrl(file)));
+  assert.equal(r.title, 'Lars, son of Halvor Larsen - Vågå parish, Vågå local parish 1842-1856 (0515P) - Birth, 23 August 1846');
+});
+
+test('a baptism with the child\'s given name and last name: no "son of" in the title', () => {
+  const file = 'da/baptism-1846.html';
+  const doc = fixtureDoc(w, file);
+  for (const d of doc.querySelectorAll('div')) {
+    if (d.textContent.trim() === 'Last name:') d.nextElementSibling.textContent = 'Halvorsen';
+  }
+  const r = plain(w.extractRecord(doc, fixtureUrl(file)));
+  assert.equal(r.title, 'Lars - Vågå parish, Vågå local parish 1842-1856 (0515P) - Birth, 23 August 1846');
+});
+
 test('a page across a spread: "pp. 260–261", not "p. 260, 261" (bug: read as two parts of the citation)', () => {
   const file = 'da/baptism-1846.html';
   const withPage = (page) => {

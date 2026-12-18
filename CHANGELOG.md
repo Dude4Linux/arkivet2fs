@@ -4,6 +4,18 @@ One section per version. The release notes on GitHub come from here, so write fo
 the people who use the extension. The version is in `manifest.json` (MAJOR.MINOR.PATCH:
 fixes, new features, changes that break what users have).
 
+## 1.8.9 - 2026-12-18
+
+- **A child's name in the "Last name" field:** when DigitalArkivet has a baptized
+  child's only name as the last name, with no given name, the title took it for a
+  surname and left out the parent: "Lars - …" instead of "Lars, child of Halvor
+  Larsen - …". A last name now counts as a surname only beside a given name.
+- **The birth date as the christening:** when FamilySearch had a child's christening
+  on the day of birth the record gives, and the record gives only the baptism's
+  year, the linker kept FamilySearch's day and tagged it with the source, as if the
+  church book gave it. It now offers the record's year, and the row shows the
+  christening as close (≈), not the same (✓). A christening on another day is kept.
+
 ## 1.8.8 - 2026-12-18
 
 - **An occupation FamilySearch has twice:** when a person had the record's

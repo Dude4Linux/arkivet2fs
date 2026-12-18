@@ -1224,8 +1224,9 @@ function extractRecord(document, pageUrl) {
     if (unnamed) titleName = unnamed;
     else if (principal && principal.event === 'baptism') {
       const child = principal.persons[0];
-      // A surname is known only from the child's own page (its "Last name" field)
-      const knownSurname = child.current && ownFields['last name'];
+      // A surname is known only from the child's own page (its "Last name" field, with a
+      // given name: a name alone there is the given name filed as the last name, "Lars")
+      const knownSurname = child.current && (ownFields['given name'] || ownFields['first name']) && ownFields['last name'];
       const parent = childsParent(people);
       if (!knownSurname && parent) titleName += ', ' + childRelation(child.current ? ownFields['gender'] : '') + ' of ' + stripNameVariants(parent.name);
     }
