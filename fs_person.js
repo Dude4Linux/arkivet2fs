@@ -143,11 +143,18 @@
       residences: residences,
       emigration: moves('EMIGRATION', /^(emigra|utvandr)/i),
       immigration: moves('IMMIGRATION', /^(immigra|innvandr)/i),
-      // Occupations: the description is the body's text besides the date and place
+      // Occupations: the description FS shows as such, else the body's text besides the
+      // date, the place and FS's "Non-standardized Place" (`conclusion:standards-warning`,
+      // seen on 2026-12-18; its words run into the description's: "SnedkerNon-standardized
+      // Place")
       occupations: all('OCCUPATION').map((el) => {
         const v = conclusionValue(el);
-        let description = text(el.querySelector('[data-testid="conclusion-body"]'));
-        for (const part of [v.date, v.place]) if (part) description = description.replace(part, '');
+        const own = el.querySelector('[data-testid="conclusion-description"]');
+        let description = text(own || el.querySelector('[data-testid="conclusion-body"]'));
+        if (!own) {
+          const warning = text(el.querySelector('[data-testid="conclusion:standards-warning"]'));
+          for (const part of [v.date, v.place, warning]) if (part) description = description.replace(part, '');
+        }
         return { ...v, description: description.replace(/\s+/g, ' ').trim() };
       }),
       father: father,

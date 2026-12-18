@@ -4,6 +4,22 @@ One section per version. The release notes on GitHub come from here, so write fo
 the people who use the extension. The version is in `manifest.json` (MAJOR.MINOR.PATCH:
 fixes, new features, changes that break what users have).
 
+## 1.8.8 - 2026-12-18
+
+- **An occupation FamilySearch has twice:** when a person had the record's
+  occupation twice from an earlier run (the same words and year, at two places),
+  updating it failed with "FamilySearch did not show the occupation to change in
+  time", also on the second try. The linker now updates the one already at the
+  record's place, and tells the two apart by their places.
+- **"Non-standardized Place":** the words FamilySearch shows under a place it has not
+  standardized were read as part of the occupation ("SnedkerNon-standardized
+  Place"), so the occupation looked different from the record's.
+- **Journeymen and apprentices:** a craft's journeyman or apprentice written as one
+  word ("Sadelmagersvend", "Skomagerdreng", "Snedkerlærling") had no English. It now
+  reads "Sadelmagersvend [journeyman saddler]", "Skomagerdreng [apprentice
+  shoemaker]", for a mason, joiner, smith, shoemaker, tailor, baker, saddler, tanner,
+  miller, butcher and weaver.
+
 ## 1.8.7 - 2026-12-07
 
 - **One source per household in a census:** a residence with several households (a

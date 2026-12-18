@@ -124,6 +124,19 @@ function positionWords() {
     [['Fattiglem', 'Almisselem', 'Lægdslem', 'Legdslem'], 'pauper'],
     [['Hjemmeværende', 'Hjemmehørende'], 'living at home']
   ];
+  // A craft's journeyman (svend, who has served his apprenticeship) and apprentice
+  // (lærling, læregut, dreng), written as one word: "Sadelmagersvend" → "Sadelmagersvend
+  // [journeyman saddler]", "Skomagerdreng" → "Skomagerdreng [apprentice shoemaker]"
+  const crafts = [
+    [['Murer'], 'mason'], [['Snedker', 'Snekker'], 'joiner'], [['Smed', 'Smede'], 'smith'],
+    [['Skomager', 'Skomaker'], 'shoemaker'], [['Skrædder', 'Skræder', 'Skredder'], 'tailor'],
+    [['Bager', 'Baker'], 'baker'], [['Sadelmager', 'Salmaker'], 'saddler'], [['Garver'], 'tanner'],
+    [['Møller'], 'miller'], [['Slagter', 'Slakter'], 'butcher'], [['Væver', 'Vever'], 'weaver']
+  ];
+  for (const [stems, english] of crafts) {
+    occupations.push([stems.flatMap((s) => [s + 'svend', s + 'svenn']), 'journeyman ' + english],
+      [stems.flatMap((s) => [s + 'lærling', s + 'læregut', s + 'dreng']), 'apprentice ' + english]);
+  }
   positionWords.made = { relatives, abbreviations, occupations };
   return positionWords.made;
 }

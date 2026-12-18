@@ -1156,7 +1156,7 @@ if (!window.__arkivet2fsAttach) {
       opener = await waitFor(() => byTestId('add-alternate-name'), 'Add Alternate Name');
     } else if (action === 'edit') {
       // a vital: FS's one; else the one `match` names (a residence by its year)
-      const display = await waitFor(() => (addition.match ? whichFact(displays(type), type, addition.match) : displays(type)[0]), 'the ' + factName(type) + ' to change');
+      const display = await waitFor(() => (addition.match ? whichFact(displays(type), type, addition.match, addition.matchPlace) : displays(type)[0]), 'the ' + factName(type) + ' to change');
       opener = byTestId('pencil-edit-button', display);
     } else if (VITALS.includes(type)) {
       opener = document.querySelector('[data-testid="highlight-' + type + '"] [data-testid="conclusion:add:button"]');
@@ -1338,7 +1338,7 @@ if (!window.__arkivet2fsAttach) {
     // it (whichFact()): of two facts of the year (one the user's or another record's), not
     // the first
     const [id] = recordIds('', reason);
-    const edited = () => whichFact(displays(type).filter(holds), type, [id]);
+    const edited = () => whichFact(displays(type).filter(holds), type, [id], value.place);
     let shown = '';
     try {
       const el = await waitFor(() => (addition.action === 'edit' ? edited() : displays(type).find((e) => !before.has(clean(e.textContent)))), 'the saved fact', 10000);
@@ -1362,11 +1362,11 @@ if (!window.__arkivet2fsAttach) {
   // tagFact: the source tagged to the fact, from the fact's view: Tag Sources, the
   // source (its SourceBox ID), Tag To. The fact is the one whose text has `match`
   // (the date, a description) among the facts of its type, else the last one.
-  async function tagFact({ pid, type, match, sourceId, title }) {
+  async function tagFact({ pid, type, match, place, sourceId, title }) {
     onPersonPage(pid);
     await noFactDialog();
     const all = await waitFor(() => { const d = displays(type); return d.length ? d : null; }, 'the ' + factName(type));
-    const fact = whichFact(all, type, match);
+    const fact = whichFact(all, type, match, place);
     if (!fact) throw new Error('FamilySearch has more than one ' + factName(type) + ' and none is clearly this one; tag the source to it by hand.');
     const pencil = byTestId('pencil-edit-button', fact);
     if (!pencil) throw new Error('FamilySearch shows no way to open the ' + factName(type) + '.');
@@ -1392,15 +1392,19 @@ if (!window.__arkivet2fsAttach) {
   const factHas = (e, w) => clean(((/^\d{4}$/.test(w) && byTestId('conclusion-date', e)) || e).textContent).toLowerCase().includes(w);
   const only = (list) => (list.length === 1 ? list[0] : null);
 
-  function whichFact(all, type, match) {
+  // Of several with every word (an earlier run's fact twice, the same year and ID, seen on
+  // 2026-12-18), the one at `place`, as FS shows it
+  function whichFact(all, type, match, place) {
     const words = matchWords(match);
+    const at = clean(place).toLowerCase();
+    const one = (list) => only(list) || (at && list.length > 1 && only(list.filter((e) => clean((byTestId('conclusion-place', e) || {}).textContent).toLowerCase() === at))) || null;
     const nameOf = (e) => clean((byTestId('conclusion-name-template', e) || {}).textContent).toLowerCase();
     const year = words.find((w) => /^\d{4}$/.test(w));
     // the name without a record's permanent ID (one in the reason tells an update's fact)
     const name = words.filter((w) => !/^[a-z]{2}\d{14,}$/.test(w)).join(' ');
     return (type === 'ALTERNATE_NAME' && name && all.find((e) => nameOf(e) === name)) ||
-      (words.length && only(all.filter((e) => words.every((w) => factHas(e, w))))) ||
-      (year && only(all.filter((e) => factHas(e, year)))) || only(all);
+      (words.length && one(all.filter((e) => words.every((w) => factHas(e, w))))) ||
+      (year && one(all.filter((e) => factHas(e, year)))) || one(all);
   }
 
   // In a fact's view or form (`box`): the source tagged, by Tag Sources, the source

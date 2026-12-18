@@ -1239,6 +1239,31 @@ test('addFact(), tagFact(): of two occupations of the year in the same words, th
   assert.equal(mine.querySelector('[data-testid="conclusion-place"]'), null);
 });
 
+test('addFact(), tagFact(): of two occupations of the year with the record\'s ID, the one at the place told (bug: "FamilySearch did not show the occupation to change in time")', async () => {
+  const { step, saved, tagged, w } = factPage();
+  const job = (place) => ({ fact: 'Occupation', action: 'add', type: 'OCCUPATION', value: { date: '1865', place, description: 'Snedker' } });
+  // an earlier run's twice: in the same words and year, both with the record's ID
+  await step('addFact', { pid: 'TEST-LAR', addition: job('Bakken, Vågå, Oppland, Norway'), reason: REASON, save: true });
+  await step('addFact', { pid: 'TEST-LAR', addition: job('Vågå, Oppland, Norway'), reason: REASON, save: true });
+  const [other, ours] = w.document.querySelectorAll('[data-testid="conclusionDisplay:OCCUPATION"]');
+  for (const el of [other, ours]) el.querySelector('[data-testid="conclusion-body"]').append(' Reason:' + REASON);
+  // the reason updated on the one at the place told; without it neither is clearly it
+  const NEW = REASON.replace('Birth"', 'Birth, 23 August 1846"');
+  const edit = { ...job('Vågå, Oppland, Norway'), action: 'edit', refresh: true, reasonOnly: true, match: ['1865', 'pd99000000000001'] };
+  const changed = await step('addFact', { pid: 'TEST-LAR', addition: { ...edit, matchPlace: 'Vågå, Oppland, Norway' }, reason: NEW, save: true });
+  assert.equal(changed.ok, true, changed.error);
+  // the form opened was the one at the place told (the reason alone: its fields as FS has them)
+  assert.deepEqual([saved.at(-1).place, saved.at(-1).justification], ['Vågå, Oppland, Norway', NEW]);
+  // without the place, neither is clearly the one to change
+  const lost = await step('addFact', { pid: 'TEST-LAR', addition: edit, reason: NEW, save: true });
+  assert.equal(lost.ok, false);
+  const tag = await step('tagFact', { pid: 'TEST-LAR', type: 'OCCUPATION', match: ['Snedker', '1865', 'pd99000000000001'], place: 'Vågå, Oppland, Norway', sourceId: 'TEST-S01' });
+  assert.equal(tag.ok, true, tag.error);
+  assert.equal(tagged[0].fact, ours.textContent.replace(/\s+/g, ' ').trim());
+  const unclear = await step('tagFact', { pid: 'TEST-LAR', type: 'OCCUPATION', match: ['Snedker', '1865', 'pd99000000000001'], sourceId: 'TEST-S01' });
+  assert.equal(unclear.ok, false);
+});
+
 test('addFact(): the user\'s occupation of the year in the same words, by its words, changed to the record\'s', async () => {
   const { step, saved, w } = factPage();
   const job = (description, date, place = '') => ({ fact: 'Occupation', action: 'add', type: 'OCCUPATION', value: { date, place, description } });

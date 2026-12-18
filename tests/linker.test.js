@@ -2593,6 +2593,29 @@ test('factAdditions(): on a run again, every fact this record gave is updated, i
   assert.equal(win.onTreeAlready(fs({ residences: [{ date: '1854', place: 'Aasen, Vinger, Hedmark, Norway', from: { id, reason } }] }), { ...home, reason }), true);
 });
 
+test('factAdditions(): of two occupations this record gave (one in the record\'s words and place), that one is updated, found by its place (bug: "FamilySearch did not show the occupation to change in time")', () => {
+  const { win, state } = checkedPage();
+  const b = record('burial-1854');
+  const lars = w.recordPeople(b)[0];
+  state.record = b;
+  const id = b.permanentId;
+  const old = { id, reason: win.additionReason(b, 'Old title') };
+  const reason = win.additionReason(b, 'New title');
+  // FS has the same occupation of the year twice with the record's ID: at a place FS
+  // didn't standardize, and at the record's place
+  const jobs = (second = old) => [
+    { date: '1854', place: 'Aasen, Vinger, Hedmark, Norway', description: 'Lægdslem [pauper]', from: old },
+    { date: '1854', place: 'Vinger, Hedmark, Norway', description: 'Lægdslem [pauper]', from: second }];
+  const tree = (occupations) => ({ pid: 'TEST-LLA', name: 'Lars Larsen Holt', birth: { date: 'about 1797' }, occupations });
+  state.fs = tree(jobs());
+  const job = plain(win.factAdditions(lars, b, { pid: 'TEST-LLA' }, 'Lars Larsen Holt', { ids: [id], reason })).find((a) => a.fact === 'Occupation');
+  // the record's one: its reason only, told from the other by its place
+  assert.deepEqual([job.action, job.reasonOnly, job.match, job.matchPlace], ['edit', true, ['1854', id], 'Vinger, Hedmark, Norway']);
+  // done once that one has the new reason, though the other keeps the old one
+  assert.equal(win.onTreeAlready(tree(jobs()), { ...job, reason }), false);
+  assert.equal(win.onTreeAlready(tree(jobs({ id, reason })), { ...job, reason }), true);
+});
+
 test('factAdditions(): a residence this record gave, in a renamed town under its present name, is updated to the town of the year (bug: "Aasen, Halden, Østfold, Norway" for 1858 kept)', () => {
   const { win, state } = checkedPage();
   const base = record('burial-1854');

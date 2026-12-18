@@ -198,6 +198,14 @@ test("a census position's compound kin words get English: \"hans Søstersøn [si
   // the simple words as before, and an occupation's family word in passing is left
   assert.equal(english('hans Søster'), 'hans Søster [sister]');
   assert.equal(w.expandAbbreviations('Husmand'), 'Husmand [cottager]');
+  // a craft's journeyman and apprentice in one word (bug: "Sadelmagersvend" had no English)
+  assert.equal(w.expandAbbreviations('Sadelmagersvend'), 'Sadelmagersvend [journeyman saddler]');
+  assert.equal(w.expandAbbreviations('Skomakersvenn'), 'Skomakersvenn [journeyman shoemaker]');
+  assert.equal(w.expandAbbreviations('Smedesvend'), 'Smedesvend [journeyman smith]');
+  assert.equal(w.expandAbbreviations('Skrædderdreng'), 'Skrædderdreng [apprentice tailor]');
+  assert.equal(w.expandAbbreviations('Snedkerlærling'), 'Snedkerlærling [apprentice joiner]');
+  assert.equal(w.expandAbbreviations('Sadelmager'), 'Sadelmager [saddler]');
+  assert.equal(w.expandAbbreviations('Sadelmagersvend [journeyman saddler]'), 'Sadelmagersvend [journeyman saddler]', 'not twice');
   // 1865's abbreviations, with a point or without, and the land a cottager has
   assert.equal(w.expandAbbreviations('Husm med Jord'), 'Husm [cottager] med Jord [with land]');
   assert.equal(w.expandAbbreviations('Husm. uden Jord'), 'Husm. [cottager] uden Jord [without land]');

@@ -43,3 +43,18 @@ test('gatherPerson(): the facts a record gave carry its permanent ID and the rea
   assert.deepEqual(person.altNames, ['Lars Bakken', 'Lars Halvorsøn']);
   assert.deepEqual(person.altNamesFrom, [{ name: 'Lars Bakken', from: { ...from, reason: REASON } }]);
 });
+
+test('gatherPerson(): an occupation\'s words without FS\'s "Non-standardized Place" (bug: "SnedkerNon-standardized Place", offered as another occupation)', async () => {
+  const date = (d) => `<span data-testid="conclusion-date">${d}</span>`;
+  const place = (p) => `<span data-testid="conclusion-place">${p}</span>`;
+  const warning = '<span data-testid="conclusion:standards-warning"><p>Non-standardized Place</p></span>';
+  const person = await readPerson([
+    // as FS shows it: the words in their own element
+    ['OCCUPATION', date('1865') + place('Bakken, Vågå, Oppland, Norway') + '<span data-testid="conclusion-description">Snedker</span>' + warning],
+    // without that element: the body's text but the date, place and warning
+    ['OCCUPATION', date('1866') + place('Bakken, Vågå, Oppland, Norway') + 'Snedker' + warning]
+  ]);
+  assert.deepEqual(person.occupations, [
+    { date: '1865', place: 'Bakken, Vågå, Oppland, Norway', description: 'Snedker' },
+    { date: '1866', place: 'Bakken, Vågå, Oppland, Norway', description: 'Snedker' }]);
+});

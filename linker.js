@@ -1478,9 +1478,10 @@ function factAdditions(person, record, tree, name, opts = {}) {
   const ours = (f) => Boolean(f && f.from && ids.includes(f.from.id));
   const stale = (f) => reasonFrom(f.from.reason) !== reasonFrom(opts.reason);
   // an update of FS's fact from this record: where to find it (its year, the record's
-  // ID in its reason), and only the reason when the values are the same
+  // ID in its reason; its place, should FS have two such), and only the reason when the
+  // values are the same
   const refresh = (f, changed) => ({ refresh: true, from: f.from.id, ...(changed ? {} : { reasonOnly: true }),
-    match: [fsYear(f.date) ? String(fsYear(f.date)) : '', f.from.id].filter(Boolean) });
+    match: [fsYear(f.date) ? String(fsYear(f.date)) : '', f.from.id].filter(Boolean), matchPlace: f.place || '' });
 
   // A name FS has neither as the name nor as an alternate one; the one this record gave
   // changed to it, or its reason updated
@@ -1650,7 +1651,9 @@ function factAdditions(person, record, tree, name, opts = {}) {
     // at the parish; a record of no parish (the Danish chancery's registers) at the
     // person's residence
     const value = { date: year ? String(year) : '', place: parish || where, description: expandAbbreviations(da.Occupation.text) };
-    const fs = (full.occupations || []).find(ours);
+    // of two from this record (an earlier run's twice), the one that is the record's already
+    const mine = (full.occupations || []).filter(ours);
+    const fs = mine.find((o) => fsYear(o.date) === fsYear(value.date) && isRecordsOccupation(o, value)) || mine[0];
     const edit = (o, rest) => out.push({ fact: 'Occupation', action: 'edit', type: 'OCCUPATION', current: joined(o.description, o.date, o.place), ...rest });
     if (fs) {
       const changed = sameNameKey(fs.description) !== sameNameKey(value.description) || fsYear(fs.date) !== fsYear(value.date) ||
@@ -3386,7 +3389,7 @@ async function saveAdditions(tabId, pair, sourceId, title) {
     // same words (one the user's or another record's), the one just added or changed
     const id = (reasonFrom(a.reason).match(/[a-z]{2}\d{14,}$/i) || [])[0];
     const match = (a.type === 'ALTERNATE_NAME' ? [a.value.given, a.value.surname] : [a.value.description, (String(a.value.date || '').match(/\d{4}/) || [])[0]]).concat(id ? [id] : []);
-    const tagged = await factStep(tabId, 'tagFact', { pid: pair.pid, type: a.type, match, sourceId, title });
+    const tagged = await factStep(tabId, 'tagFact', { pid: pair.pid, type: a.type, match, place: (a.value || {}).place, sourceId, title });
     if (!tagged.ok) log(t('The source is not tagged to it: {error}', { error: tagged.error }), 'near');
     else log(t(tagged.already ? 'The source was tagged to it already.' : 'The source is tagged to it.'), 'ok');
   }
@@ -3474,7 +3477,9 @@ function onTreeAlready(tree, a) {
     const facts = { ALTERNATE_NAME: tree.altNamesFrom, RESIDENCE: tree.residences, OCCUPATION: tree.occupations, OTHER_EVENT: tree.emigration }[a.type] ||
       [tree[(Object.keys(VITAL_TYPES).find((k) => VITAL_TYPES[k] === a.type) || '').toLowerCase()]];
     const want = reasonFrom(a.reason);
-    const f = (facts || []).find((x) => x && x.from && (x.from.id === a.from || reasonFrom(x.from.reason) === want));
+    const found = (facts || []).filter((x) => x && x.from && (x.from.id === a.from || reasonFrom(x.from.reason) === want));
+    // of two, the one at the addition's place (factAdditions()'s choice)
+    const f = found.find((x) => placeText(x.place) === placeText(v.place)) || found[0];
     if (!f || reasonFrom(f.from.reason) !== want) return false;
     if (a.reasonOnly) return true;
   }
