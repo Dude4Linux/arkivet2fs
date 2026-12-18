@@ -19,6 +19,17 @@ fixes, new features, changes that break what users have).
   reads "Sadelmagersvend [journeyman saddler]", "Skomagerdreng [apprentice
   shoemaker]", for a mason, joiner, smith, shoemaker, tailor, baker, saddler, tanner,
   miller, butcher and weaver.
+- **A couple taken for another:** attaching a marriage's source to the couple failed
+  with "FamilySearch showed another couple" although it showed the right one.
+  FamilySearch writes each person's ID with its letters spelled out right after it,
+  for screen readers, and the extension read one letter too many into the ID. It now
+  reads the ID alone. Run the record again to attach the source to the couple; the
+  persons who have it are left as they are.
+- **Parents not found on FamilySearch:** FamilySearch changed how it lays out a
+  person's family, and the extension took the spouse for a parent and missed the
+  real parents. In a marriage, the groom's and bride's fathers weren't paired with
+  their FamilySearch persons (and the same went for the parents in other records).
+  The parents are read from their own family card again.
 
 ## 1.8.7 - 2026-12-07
 

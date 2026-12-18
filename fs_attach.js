@@ -473,7 +473,7 @@ if (!window.__arkivet2fsAttach) {
     }
     const person = byTestId('reason-to-attach-person');
     const shown = person ? clean(person.textContent) : '';
-    const pids = shown.toUpperCase().match(/\b[A-Z0-9]{4}-[A-Z0-9]{2,4}\b/g) || [];
+    const pids = pidsInText(shown);
     if (pids.length && !pids.includes(pid.toUpperCase())) {
       byTestId('reason-to-attach-cancel-button')?.click();
       throw new Error('FamilySearch showed another person (' + shown + ') for ' + pid + '.');
@@ -516,6 +516,24 @@ if (!window.__arkivet2fsAttach) {
     } finally {
       await closeCoupleDialog();
     }
+  }
+
+  // The PIDs in FS's text. FS follows a PID with its characters spaced for screen
+  // readers, nothing between ("TEST-LART E S T L A R"; seen 2026-12-18, where the PID
+  // was read with the letter after it and the couple taken for another): a PID is the
+  // length its spelling follows, else the longest no letter follows
+  function pidsInText(text) {
+    const s = String(text || '').toUpperCase();
+    const found = [];
+    for (const m of s.matchAll(/(?<![A-Z0-9])([A-Z0-9]{4})-([A-Z0-9]{2,4})/g)) {
+      const lengths = [...Array(m[2].length - 1).keys()].map((i) => m[2].length - i);
+      const at = (k) => [m[1] + '-' + m[2].slice(0, k), s.slice(m.index + 5 + k)];
+      const spelled = lengths.find((k) => { const [pid, rest] = at(k); return rest.startsWith(pid.replace('-', '').split('').join(' ')); });
+      const plain = lengths.find((k) => !/^[A-Z0-9]/.test(at(k)[1]));
+      const k = spelled || plain;
+      if (k) found.push(at(k)[0]);
+    }
+    return found;
   }
 
   // On a spouse's page: the couple relationship's dialog of the two opened from their
@@ -581,7 +599,7 @@ if (!window.__arkivet2fsAttach) {
     // The dialog shows the spouses once FS has loaded them ("[UNKNOWN NAME]" before):
     // waited for until both are there, or two others are
     const spousesNow = () => ['reason-to-attach-spouse1', 'reason-to-attach-spouse2'].map((id) => clean(byTestId(id)?.textContent).toUpperCase());
-    const pidsIn = (list) => list.join(' ').match(/\b[A-Z0-9]{4}-[A-Z0-9]{2,4}\b/g) || [];
+    const pidsIn = (list) => pidsInText(list.join(' '));
     await waitFor(() => { const p = pidsIn(spousesNow()); return want.every((x) => p.includes(x)) || p.length >= 2; }, 'the couple in the Attach dialog', 15000).catch((e) => { if (e.blocked) throw e; });
     const spouses = spousesNow();
     const found = pidsIn(spouses);
@@ -935,8 +953,8 @@ if (!window.__arkivet2fsAttach) {
     }
     for (const el of document.querySelectorAll('[data-testid="pid"], [data-testid^="family-"]')) {
       if (dialog && dialog.contains(el)) continue;
-      const text = el.getAttribute('data-testid') === 'pid' ? el.textContent : el.getAttribute('data-testid');
-      for (const m of (text || '').matchAll(/[A-Z0-9]{4}-[A-Z0-9]{2,4}/gi)) pids.add(m[0].toUpperCase());
+      if (el.getAttribute('data-testid') === 'pid') { for (const pid of pidsInText(el.textContent)) pids.add(pid); continue; }
+      for (const m of (el.getAttribute('data-testid') || '').matchAll(/[A-Z0-9]{4}-[A-Z0-9]{2,4}/gi)) pids.add(m[0].toUpperCase());
     }
     return pids;
   }

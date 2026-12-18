@@ -9,12 +9,12 @@ const { load, plain } = require('./harness.js');
 const REASON = 'From "Lars Halvorsen - Vågå - Birth, 23 August 1846", Digitalarkivet, Permanent ID pd99000000000001.';
 
 // A details page of the facts given as [type, body]; the person read through the message
-async function readPerson(facts) {
+async function readPerson(facts, family = '<div data-testid="family-TEST-HAL_TEST-ING"></div>') {
   let listener = null;
   const chrome = { runtime: { id: 'test', getURL: (p) => 'chrome-extension://test/' + p, onMessage: { addListener: (f) => { listener = f; } }, sendMessage: () => {} } };
   const html = '<div data-testid="conclusionDisplay:NAME"><div data-testid="conclusion-body">Lars Halvorsen</div></div>' +
     facts.map(([type, body]) => `<div data-testid="conclusionDisplay:${type}"><div data-testid="conclusion-body">${body}</div></div>`).join('') +
-    '<div data-testid="section-card-family"><div data-testid="family-TEST-HAL_TEST-ING"></div></div>';
+    '<div data-testid="section-card-family">' + family + '</div>';
   const w = load([], { url: 'https://www.familysearch.org/en/tree/person/details/TEST-LAR', chrome, fast: true });
   w.document.body.innerHTML = html;
   w.runFile('fs_person.js');
@@ -57,4 +57,17 @@ test('gatherPerson(): an occupation\'s words without FS\'s "Non-standardized Pla
   assert.deepEqual(person.occupations, [
     { date: '1865', place: 'Bakken, Vågå, Oppland, Norway', description: 'Snedker' },
     { date: '1866', place: 'Bakken, Vågå, Oppland, Norway', description: 'Snedker' }]);
+});
+
+test('gatherPerson(): the parents from their card, not from the person rows FS wraps in "family-member-<PID>" (bug: a marriage\'s fathers not paired, the wife read as the groom\'s mother)', async () => {
+  const row = (pid, name, sex, years) => `<div data-testid="family-member-${pid}"><div data-testid="person"><span data-testid="fullName">${name}</span>` +
+    `<span>${sex}</span><span data-testid="lifespan">${years}</span><span>•</span><span data-testid="pid">${pid}</span><span>${pid.replace('-', '').split('').join(' ')}</span></div></div>`;
+  const card = (pids, couple, children = []) => `<div data-testid="family-${pids}"><div data-testid="couple-persons">${couple.join('')}</div>` +
+    `<div data-testid="children-person-list">${children.map((c) => `<div data-testid="child-person">${c}</div>`).join('')}</div></div>`;
+  const person = await readPerson([], card('TEST-LAR_TEST-KJE', [row('TEST-LAR', 'Lars Halvorsen', 'Male', '1846–1920'), row('TEST-KJE', 'Kjersti Olsdatter', 'Female', '1848–1930')],
+    [row('TEST-HAN', 'Halvor Larsen', 'Male', '1872–1950')]) +
+    card('TEST-HAL_TEST-ING', [row('TEST-HAL', 'Halvor Larsen', 'Male', '1815–1880'), row('TEST-ING', 'Ingeborg Larsdatter', 'Female', '1818–1890')],
+      [row('TEST-LAR', 'Lars Halvorsen', 'Male', '1846–1920')]));
+  assert.deepEqual([person.father?.pid, person.mother?.pid], ['TEST-HAL', 'TEST-ING']);
+  assert.deepEqual(person.families.map((f) => [f.spouse?.pid, f.children.map((c) => c.pid)]), [['TEST-KJE', ['TEST-HAN']]]);
 });

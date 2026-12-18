@@ -222,7 +222,9 @@ test('attach(): FS not showing the person in time closes the Attach dialog, with
 // FS's Attach dialog of a row: Find by ID, then for `pid` the reason step, or for
 // one who has the source FS's "already attached" and OK (seen 2026-12-04); `noButton`:
 // a reason step without its Attach button
-function attachDialogPage(already, { noButton = false } = {}) {
+// FS's PID with its characters spaced after it, for screen readers (seen 2026-12-18)
+const spelled = (pid) => pid + pid.replace('-', '').split('').join(' ');
+function attachDialogPage(already, { noButton = false, asFs = false } = {}) {
   const page = attachPage('https://www.familysearch.org/en/tree/sources/sourceBox', row('TEST-S01', TITLE), { clock: true });
   const d = page.w.document;
   const did = { attached: false, ok: false, cancelled: false };
@@ -236,7 +238,7 @@ function attachDialogPage(already, { noButton = false } = {}) {
       const pid = box.querySelector('input').value;
       box.innerHTML = already.includes(pid)
         ? `<h2>Attach Source</h2><p>${pid}</p><p>This source is already attached to this person.</p><button>OK</button>`
-        : `<div data-testid="reason-to-attach-person">Lars Halvorsen ${pid}</div><textarea data-testid="reason-to-attach-reason-field"></textarea>` +
+        : `<div data-testid="reason-to-attach-person">Lars Halvorsen ${asFs ? spelled(pid) : pid}</div><textarea data-testid="reason-to-attach-reason-field"></textarea>` +
           '<button data-testid="reason-to-attach-cancel-button">Cancel</button>' + (noButton ? '' : '<button data-testid="reason-to-attach-attach-button">Attach</button>');
       for (const b of box.querySelectorAll('button')) {
         b.addEventListener('click', () => {
@@ -258,6 +260,13 @@ test('attach(): a person FS says has the source already is answered as such at o
   // the next person is attached as usual
   const next = await step('attach', { sourceId: 'TEST-S01', title: TITLE, pid: 'TEST-HAL', reason: 'Baptism' });
   assert.equal(next.ok, true);
+  assert.equal(did.attached, true);
+});
+
+test('attach(): the person FS shows with the PID spelled out after it is the one asked for', async () => {
+  const { step, did } = attachDialogPage([], { asFs: true });
+  const answer = await step('attach', { sourceId: 'TEST-S01', title: TITLE, pid: 'TEST-LAR', reason: 'Baptism' });
+  assert.equal(answer.ok, true, answer.error);
   assert.equal(did.attached, true);
 });
 
@@ -1643,6 +1652,22 @@ test('attachCouple(): the source attached to the couple with the reason, both sp
   const answer = await step('attachCouple', COUPLE);
   assert.equal(answer.ok, true);
   assert.equal(did.reason, COUPLE.reason);
+});
+
+test('attachCouple(): the couple FS shows with each PID spelled out after it is the couple (bug: "FamilySearch showed another couple (…•TEST-LART E S T L A R, …)")', async () => {
+  let { step, did } = coupleSourceBox('couple', ['TEST-LAR', 'TEST-KJE'].map(spelled));
+  let answer = await step('attachCouple', COUPLE);
+  assert.equal(answer.ok, true, answer.error);
+  assert.equal(did.reason, COUPLE.reason);
+  // another couple so shown is still another
+  ({ step, did } = coupleSourceBox('couple', ['TEST-LAR', 'TEST-OTH'].map(spelled)));
+  answer = await step('attachCouple', COUPLE);
+  assert.match(answer.error, /FamilySearch showed another couple/);
+  assert.equal(did.cancelled, true);
+  // a PID of two or four after the dash, and one with a space before its spelling
+  ({ step, did } = coupleSourceBox('couple', ['TEST-LA' + ' T E S T L A', 'TEST-KJEN' + 'T E S T K J E N']));
+  answer = await step('attachCouple', { ...COUPLE, pids: ['TEST-LA', 'TEST-KJEN'] });
+  assert.equal(answer.ok, true, answer.error);
 });
 
 test('attachCouple(): another couple in FS\'s dialog is cancelled, not attached', async () => {

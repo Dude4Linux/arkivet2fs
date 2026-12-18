@@ -105,11 +105,16 @@
       .filter(el => title.test(text(el.querySelector('[data-testid="conclusion-title"]'))))].map(conclusionValue);
 
     // Family cards: the person is in the couple on their own families (spouse +
-    // children), and among the children on their parents' family.
+    // children), and among the children on their parents' family. A card is
+    // `family-<PID>[_<PID>]`; FS also wraps each person row in it in a
+    // `family-member-<PID>` (seen 2026-12-18), which isn't a family: read as one, the
+    // wife's row was the husband's parents' card (his mother, no father)
     let father = null;
     let mother = null;
     const families = [];
-    for (const card of doc.querySelectorAll('[data-testid="section-card-family"] [data-testid^="family-"]')) {
+    const cards = [...doc.querySelectorAll('[data-testid="section-card-family"] [data-testid^="family-"]')]
+      .filter(card => /^family-[A-Z0-9]{4}-[A-Z0-9]{2,4}(_[A-Z0-9]{4}-[A-Z0-9]{2,4})?$/i.test(card.getAttribute('data-testid')));
+    for (const card of cards) {
       const couple = [...card.querySelectorAll('[data-testid="couple-persons"] [data-testid="person"]')].map(familyMember);
       const children = [...card.querySelectorAll('[data-testid="child-person"]')]
         .map(c => familyMember(c.querySelector('[data-testid="person"]') || c));
