@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// Writes the website's pages made from Markdown: docs/privacy.html from PRIVACY.md and
-// docs/guide.html from docs/guide.md. The stores link to the website's privacy policy:
+// Writes the website's pages made from Markdown: docs/privacy.html from PRIVACY.md,
+// docs/guide.html from docs/guide.md and docs/changes.html from CHANGELOG.md. The stores link to the website's privacy policy:
 // GitHub answers 503 to the Chrome Web Store's fetch of a file page
 // (github.com/.../blob/...), GitHub Pages doesn't; and GitHub Pages serves guide.md as
 // plain text, which search engines don't take for a page.
 //
-//   node tools/site-pages.mjs     after each change to PRIVACY.md or docs/guide.md
+//   node tools/site-pages.mjs     after each change to PRIVACY.md, docs/guide.md or CHANGELOG.md
 //
-// tests/tools.test.js checks that both pages are what this makes of their Markdown.
+// tests/tools.test.js checks that the pages are what this makes of their Markdown.
 // It reads only the Markdown they use: # and ## headings (## with GitHub's anchor as
-// id, so the guide's contents links work), paragraphs, "- " and "1. " lists, tables,
-// **bold**, *italic*, `code`, [text](address) links and bare https addresses.
+// id, so the guide's contents links work), paragraphs, "- " and "1. " lists (an
+// indented "- " is a sub-item, one level), tables, **bold**, *italic*, `code`,
+// [text](address) links and bare https addresses.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -59,11 +60,16 @@ export function policyHtml(markdown) {
     if (item) {
       const items = [];
       for (const line of lines) {
-        if (item.test(line)) items.push(line.replace(item, ''));
-        else items[items.length - 1] += ' ' + line.trim();
+        const last = items[items.length - 1];
+        if (item.test(line)) items.push({ text: line.replace(item, ''), sub: [] });
+        else if (/^\s+- /.test(line)) last.sub.push(line.replace(/^\s+- /, ''));
+        else if (last.sub.length) last.sub[last.sub.length - 1] += ' ' + line.trim();
+        else last.text += ' ' + line.trim();
       }
       const tag = String(item) === String(/^- /) ? 'ul' : 'ol';
-      return `<${tag}>\n${items.map((i) => `<li>${inline(i)}</li>`).join('\n')}\n</${tag}>`;
+      const li = (i) => !i.sub.length ? `<li>${inline(i.text)}</li>`
+        : `<li>${inline(i.text)}\n<ul>\n${i.sub.map((s) => `<li>${inline(s)}</li>`).join('\n')}\n</ul></li>`;
+      return `<${tag}>\n${items.map(li).join('\n')}\n</${tag}>`;
     }
     return `<p>${inline(lines.map((l) => l.trim()).join(' '))}</p>`;
   }).join('\n\n');
@@ -118,6 +124,7 @@ a:focus-visible { outline: 3px solid var(--copper); outline-offset: 2px; }
 strong { font-weight: 600; }
 code { font-size: .9em; background: var(--parchment); border-radius: 4px; padding: 0 4px; overflow-wrap: anywhere; }
 ul, ol { margin: 0; padding-left: 1.3rem; display: grid; gap: 6px; }
+li > ul { margin-top: 6px; }
 .table { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: .95rem; }
 th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--rule); }
@@ -149,8 +156,20 @@ export const guidePage = (markdown) => sitePage({
   canonical: 'guide.html', source: 'docs/guide.md', markdown
 });
 
+// The changelog without its first lines, which are for the maintainer: the website's
+// own heading and a line on where the versions are, then the versions, newest first
+export const changesPage = (markdown) => sitePage({
+  title: "What's new · DigitalArkivet to FamilySearch",
+  description: 'What changed in each version of DigitalArkivet to FamilySearch (arkivet2fs), the free browser extension that turns Norwegian records on Digitalarkivet into FamilySearch sources.',
+  canonical: 'changes.html', source: 'CHANGELOG.md',
+  markdown: "# What's new\n\nWhat changed in each version, newest first. Each version's package is on " +
+    '[GitHub](https://github.com/Dude4Linux/arkivet2fs/releases); the stores update the extension by themselves.\n\n' +
+    markdown.replace(/\r\n/g, '\n').slice(markdown.replace(/\r\n/g, '\n').search(/^## /m))
+});
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
-  for (const [from, to, page] of [['PRIVACY.md', 'docs/privacy.html', privacyPage], ['docs/guide.md', 'docs/guide.html', guidePage]]) {
+  for (const [from, to, page] of [['PRIVACY.md', 'docs/privacy.html', privacyPage], ['docs/guide.md', 'docs/guide.html', guidePage],
+    ['CHANGELOG.md', 'docs/changes.html', changesPage]]) {
     fs.writeFileSync(path.join(ROOT, to), page(fs.readFileSync(path.join(ROOT, from), 'utf8')));
     console.log(to);
   }

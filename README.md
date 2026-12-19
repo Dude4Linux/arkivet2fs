@@ -517,7 +517,7 @@ use that language.
 | `tools/` | Building the package (`build.mjs`), signing a release (`sign.mjs`), checking a download (`verify.sh`); `release` signs, tests and publishes a draft release, or checks a published one |
 | `keys/release.pub` | The public key the releases are signed with |
 | `docs/guide.md` | The user guide, task by task (on the website as `docs/guide.html`, made by `tools/site-pages.mjs`) |
-| `CHANGELOG.md` | What changed in each version |
+| `CHANGELOG.md` | What changed in each version (on the website as `docs/changes.html`, made by `tools/site-pages.mjs`) |
 | `SECURITY.md` | How to report a security problem, and what the extension does with your data |
 | `PRIVACY.md` | The privacy policy: what the extension reads, keeps and sends (on the website as `docs/privacy.html`, made by `tools/site-pages.mjs`) |
 | `store/` | The texts for the store listings |

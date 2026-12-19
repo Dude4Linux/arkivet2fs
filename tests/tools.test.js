@@ -360,14 +360,23 @@ test('stores.mjs: the command sends only the package of the tag\'s version; note
   fs.rmSync(dir, { recursive: true });
 });
 
-test('site-pages.mjs: docs/privacy.html and docs/guide.html are their Markdown as made by the tool; the Markdown it reads', async () => {
-  const { privacyPage, guidePage, policyHtml, inline, anchor } = await import('../tools/site-pages.mjs');
+test('site-pages.mjs: docs/privacy.html, docs/guide.html and docs/changes.html are their Markdown as made by the tool; the Markdown it reads', async () => {
+  const { privacyPage, guidePage, changesPage, policyHtml, inline, anchor } = await import('../tools/site-pages.mjs');
   const markdown = fs.readFileSync(path.join(ROOT, 'PRIVACY.md'), 'utf8');
-  // after a change to PRIVACY.md or docs/guide.md: node tools/site-pages.mjs
+  // after a change to PRIVACY.md, docs/guide.md or CHANGELOG.md: node tools/site-pages.mjs
   assert.equal(fs.readFileSync(path.join(ROOT, 'docs/privacy.html'), 'utf8'), privacyPage(markdown));
   const guide = fs.readFileSync(path.join(ROOT, 'docs/guide.md'), 'utf8');
   const guideHtml = fs.readFileSync(path.join(ROOT, 'docs/guide.html'), 'utf8');
   assert.equal(guideHtml, guidePage(guide));
+  // after a change to CHANGELOG.md (each release) too: the versions, without the maintainer's lines
+  const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+  const changesHtml = fs.readFileSync(path.join(ROOT, 'docs/changes.html'), 'utf8');
+  assert.equal(changesHtml, changesPage(changelog));
+  const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).version;
+  assert.match(changesHtml, new RegExp(`<h2 id="${version.replace(/\./g, '')}---[0-9-]+">${version.replace(/\./g, '\\.')} - `));
+  assert.ok(!changesHtml.includes('One section per version'));
+  assert.equal(policyHtml('- one\n  - a\n    more\n  - b\n- two'),
+    '<ul>\n<li>one\n<ul>\n<li>a more</li>\n<li>b</li>\n</ul></li>\n<li>two</li>\n</ul>');
   // the contents' links lead to the headings, as on GitHub
   const targets = [...guideHtml.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
   assert.ok(targets.length >= 10);
@@ -386,6 +395,17 @@ test('site-pages.mjs: docs/privacy.html and docs/guide.html are their Markdown a
   const page = fs.readFileSync(path.join(ROOT, 'docs/privacy.html'), 'utf8');
   const body = page.slice(page.indexOf('<h1>'), page.indexOf('</main>'));
   assert.deepEqual(words(body), words(markdown));
+});
+
+test('docs/sitemap.xml: every page of the website, changes.html dated as the newest version', () => {
+  const sitemap = fs.readFileSync(path.join(ROOT, 'docs/sitemap.xml'), 'utf8');
+  const urls = [...sitemap.matchAll(/<loc>https:\/\/dude4linux\.github\.io\/arkivet2fs\/([^<]*)<\/loc><lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/g)];
+  const pages = fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.html') && !f.startsWith('google'))
+    .map((f) => f === 'index.html' ? '' : f).sort();
+  assert.deepEqual(urls.map((u) => u[1]).sort(), pages);
+  // the release's commit updates it with the CHANGELOG
+  const newest = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8').match(/^## \S+ - (\d{4}-\d{2}-\d{2})/m)[1];
+  assert.equal(urls.find((u) => u[1] === 'changes.html')[2], newest);
 });
 
 test("da-coords.mjs: Wikidata's item of DA's number and name, a successor's name, Kartverket's place over Wikidata's", async () => {
