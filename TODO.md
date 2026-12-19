@@ -33,8 +33,6 @@ Skipped at a review, for a later release:
 - One check for the birth and the christening: `birthDayChristening()` (1.8.9) and
   `dateSlip()` both compare the record's birth with its baptism; they could be one
   "birth/christening cross-check" (1.8.9's /simplify).
-- `da_record.js` line 2: the comment's "see CLAUDE.md" is out of date (the notes are in
-  ARCHITECTURE.md).
 
 ## Waiting on others
 

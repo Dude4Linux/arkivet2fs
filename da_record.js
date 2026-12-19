@@ -1,5 +1,5 @@
 // Reads a DigitalArkivet record page: extractRecord(document, pageUrl) returns the
-// record's title, citation, notes and people (see CLAUDE.md). Used in two places:
+// record's title, citation, notes and people (see ARCHITECTURE.md). Used in two places:
 // - background.js injects this file into the open DA page (Phase 3), then runs
 //   gatherData() there
 // - search.html loads it to check the record pages of close search hits
