@@ -511,6 +511,7 @@ use that language.
 | `citation.md` | The citation format |
 | `plan.md` | Design notes and milestones for the FS → DA search |
 | `release-plan.md` | The plan for packages, signed releases and other browsers |
+| `TODO.md` | The open items: release and outreach, features, follow-ups, ideas |
 | `tests/` | The tests (`npm test`), on sanitized Digitalarkivet pages; see `tests/README.md` |
 | `.github/workflows/ci.yml` | Runs the tests and a build on GitHub for every push and pull request |
 | `.github/workflows/release.yml` | Drafts a release, with the package, for each version tag |

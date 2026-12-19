@@ -1,7 +1,8 @@
 # Release plan: GitHub, signed packages, update checker, more browsers
 
-Status: **Phases 0–7 done** (Opera add-ons later); v1.8.3 (24 November 2026) is the
-latest signed release, live on the Chrome Web Store and Firefox AMO from 1.8.1 on.
+Status: **Phases 0–7 done** (Opera add-ons later); v1.8.9 (18 December 2026) is the
+latest signed release, sent to the Chrome Web Store and Firefox AMO by `tools/release`
+(both stores list the extension since 1.8.1). The open items are in `TODO.md`.
 The steps (Phases 4–8, decided 7–9 November 2026) take the extension from one Chromium
 folder loaded unpacked to store listings in three stores, and then to testers:
 
@@ -20,13 +21,13 @@ No outreach before step 5. Safari is dropped (decision 8). Each phase ends with 
 test and a tagged release (or a test tag), so the next phase starts from something
 that works.
 
-## Where we are (1.7.0, released)
+## Where we are (1.8.9)
 
 - One MV3 extension at the repo root for Chromium and Firefox 140+: Chrome, Brave and
   Opera load the folder unpacked, Firefox and LibreWolf as a temporary add-on, from a
   signed zip on GitHub's releases or a clone. Edge isn't supported. There's no build
   step for the extension; `tools/build.mjs` zips a git ref. The tests are in the repo
-  (`tests/`, `npm test`: 346 tests, jsdom, offline; a dev-only `package.json`), and CI
+  (`tests/`, `npm test`: about 500 tests, jsdom, offline; a dev-only `package.json`), and CI
   runs `web-ext lint` on the package.
 - The repo is public on GitHub, `Dude4Linux/arkivet2fs`; git-server is a read-only
   pull mirror of it.
@@ -43,9 +44,8 @@ that works.
 
 ## To do
 
-Phase 7: submit 1.7.0 to the Chrome Web Store and Firefox AMO (the accounts are
-ready; the texts and screenshots are in `store/`). Opera add-ons later. Then Phase 8
-(testers).
+Moved to `TODO.md`, kept current there: Phase 8 (testers), the Opera listing, and the
+rest.
 
 ## What an extension can and can't do about updates
 
