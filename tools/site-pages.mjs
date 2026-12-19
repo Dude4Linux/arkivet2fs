@@ -7,6 +7,9 @@
 //
 //   node tools/site-pages.mjs     after each change to PRIVACY.md, docs/guide.md or CHANGELOG.md
 //
+// It also dates changes.html in docs/sitemap.xml as the newest version (sitemapDated()),
+// so a release's commit runs it once for both.
+//
 // tests/tools.test.js checks that the pages are what this makes of their Markdown.
 // It reads only the Markdown they use: # and ## headings (## with GitHub's anchor as
 // id, so the guide's contents links work), paragraphs, "- " and "1. " lists (an
@@ -167,10 +170,22 @@ export const changesPage = (markdown) => sitePage({
     markdown.replace(/\r\n/g, '\n').slice(markdown.replace(/\r\n/g, '\n').search(/^## /m))
 });
 
+// The sitemap with changes.html's lastmod the newest version's date in the changelog
+export function sitemapDated(sitemap, changelog) {
+  const newest = changelog.match(/^## \S+ - (\d{4}-\d{2}-\d{2})/m);
+  if (!newest) throw new Error('CHANGELOG.md has no version with a date');
+  const entry = /(<loc>https:\/\/dude4linux\.github\.io\/arkivet2fs\/changes\.html<\/loc><lastmod>)\d{4}-\d{2}-\d{2}(<\/lastmod>)/;
+  if (!entry.test(sitemap)) throw new Error('docs/sitemap.xml has no changes.html with a lastmod');
+  return sitemap.replace(entry, `$1${newest[1]}$2`);
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   for (const [from, to, page] of [['PRIVACY.md', 'docs/privacy.html', privacyPage], ['docs/guide.md', 'docs/guide.html', guidePage],
     ['CHANGELOG.md', 'docs/changes.html', changesPage]]) {
     fs.writeFileSync(path.join(ROOT, to), page(fs.readFileSync(path.join(ROOT, from), 'utf8')));
     console.log(to);
   }
+  const sitemap = path.join(ROOT, 'docs/sitemap.xml');
+  fs.writeFileSync(sitemap, sitemapDated(fs.readFileSync(sitemap, 'utf8'), fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8')));
+  console.log('docs/sitemap.xml');
 }

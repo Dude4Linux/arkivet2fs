@@ -397,15 +397,20 @@ test('site-pages.mjs: docs/privacy.html, docs/guide.html and docs/changes.html a
   assert.deepEqual(words(body), words(markdown));
 });
 
-test('docs/sitemap.xml: every page of the website, changes.html dated as the newest version', () => {
+test('docs/sitemap.xml: every page of the website, changes.html dated as the newest version (sitemapDated())', async () => {
+  const { sitemapDated } = await import('../tools/site-pages.mjs');
   const sitemap = fs.readFileSync(path.join(ROOT, 'docs/sitemap.xml'), 'utf8');
   const urls = [...sitemap.matchAll(/<loc>https:\/\/dude4linux\.github\.io\/arkivet2fs\/([^<]*)<\/loc><lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/g)];
   const pages = fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.html') && !f.startsWith('google'))
     .map((f) => f === 'index.html' ? '' : f).sort();
   assert.deepEqual(urls.map((u) => u[1]).sort(), pages);
-  // the release's commit updates it with the CHANGELOG
+  // the release's commit updates it with the CHANGELOG: node tools/site-pages.mjs
   const newest = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8').match(/^## \S+ - (\d{4}-\d{2}-\d{2})/m)[1];
   assert.equal(urls.find((u) => u[1] === 'changes.html')[2], newest);
+  const loc = (page, day) => `<url><loc>https://dude4linux.github.io/arkivet2fs/${page}</loc><lastmod>${day}</lastmod></url>`;
+  assert.equal(sitemapDated(loc('guide.html', '2026-01-02') + loc('changes.html', '2026-01-02'), '# Changelog\n\n## 2.0.0 - 2027-03-04\n\n## 1.9.0 - 2027-01-01\n'),
+    loc('guide.html', '2026-01-02') + loc('changes.html', '2027-03-04'));
+  assert.throws(() => sitemapDated(loc('guide.html', '2026-01-02'), '## 2.0.0 - 2027-03-04\n'), /no changes\.html/);
 });
 
 test("da-coords.mjs: Wikidata's item of DA's number and name, a successor's name, Kartverket's place over Wikidata's", async () => {
