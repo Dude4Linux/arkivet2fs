@@ -2008,24 +2008,22 @@ test('factAdditions(): a residence that is a town is the town, not a farm in the
 test('factAdditions(), compareFact(): FS\'s christening on the record\'s day of birth, the baptism\'s year alone in the record: the year offered, not FS\'s day (bug: the birth date kept as the christening under the source)', () => {
   const { win, state } = checkedPage();
   const lars = state.people.find((p) => p.name === 'Lars');
-  // the record: born 16 July 1846, baptized in 1846 (no day)
+  // the record: born 16 July 1846, baptized in 1846 (no day), or on 16 July
   const b = { ...state.record, recordDate: '1846', fields: { ...state.record.fields, 'birth year': '1846' } };
+  const dated = { ...b, recordDate: '1846-07-16' };
   state.record = b;
   const christening = (date) => {
     state.fs = { pid: 'TEST-LAR', name: 'Lars Halvorsen', birth: { date: '1846' }, christening: { date, place: 'Vågå, Oppland, Norway' }, residences: [] };
-    const adds = plain(win.factAdditions(lars, b, { pid: 'TEST-LAR' }));
-    return adds.filter((a) => a.fact === 'Christening').map((a) => a.value.date);
+    return plain(win.factAdditions(lars, b, { pid: 'TEST-LAR' })).filter((a) => a.fact === 'Christening').map((a) => a.value);
   };
-  assert.deepEqual(christening('16 July 1846'), ['1846']);
-  // another day: a christening FS has from elsewhere, kept
-  assert.deepEqual(christening('2 August 1846').filter((d) => d !== '2 August 1846'), []);
-  const fsChr = (date) => ({ year: 1846, date: win.parseFsDate(date) });
-  const da = win.recordFacts(lars, b);
-  assert.equal(win.compareFact('Christening', da.Christening, fsChr('16 July 1846'), lars, null, b), 'near');
-  assert.equal(win.compareFact('Christening', da.Christening, fsChr('2 August 1846'), lars, null, b), 'same');
+  assert.deepEqual(christening('16 July 1846'), [{ date: '1846', place: 'Vågå, Oppland, Norway' }]);
+  // another day: a christening FS has from elsewhere, kept as it is
+  assert.deepEqual(christening('2 August 1846'), []);
+  const mark = (record, date) => win.compareFact('Christening', win.recordFacts(lars, record).Christening, { year: 1846, date: win.parseFsDate(date) }, lars, null, record);
+  assert.equal(mark(b, '16 July 1846'), 'near');
+  assert.equal(mark(b, '2 August 1846'), 'same');
   // a baptism with its day in the record: FS's of that day is the same
-  const dated = { ...b, recordDate: '1846-07-16' };
-  assert.equal(win.compareFact('Christening', win.recordFacts(lars, dated).Christening, fsChr('16 July 1846'), lars, null, dated), 'same');
+  assert.equal(mark(dated, '16 July 1846'), 'same');
 });
 
 test('nameParts(): of two patronymics the record father\'s; the tree\'s family name in another spelling', () => {

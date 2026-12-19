@@ -1122,12 +1122,13 @@ function extractRecord(document, pageUrl) {
     const primaryDetails = extractPrimaryPersonDetails();
 
     const ownFields = fieldMap(primaryDetails.fields);
+    const ownGiven = ownFields['first name'] || ownFields['given name'];
 
     // An emigrant protocol lists all its emigrants, 50 at a time ("Load more"), so
     // the open person (no. 0064) is often not among the persons shown: add them
     // from their own fields
     if (!isCensus && !people.some(function(p) { return p.current; })) {
-      const ownName = [ownFields['first name'] || ownFields['given name'], ownFields['surname'] || ownFields['last name']]
+      const ownName = [ownGiven, ownFields['surname'] || ownFields['last name']]
         .filter(Boolean).join(' ');
       if (ownName) {
         const ownRole = (ownFields['role'] || '').toLowerCase();
@@ -1226,7 +1227,7 @@ function extractRecord(document, pageUrl) {
       const child = principal.persons[0];
       // A surname is known only from the child's own page (its "Last name" field, with a
       // given name: a name alone there is the given name filed as the last name, "Lars")
-      const knownSurname = child.current && (ownFields['given name'] || ownFields['first name']) && ownFields['last name'];
+      const knownSurname = child.current && ownGiven && ownFields['last name'];
       const parent = childsParent(people);
       if (!knownSurname && parent) titleName += ', ' + childRelation(child.current ? ownFields['gender'] : '') + ' of ' + stripNameVariants(parent.name);
     }
