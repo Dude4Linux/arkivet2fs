@@ -518,8 +518,21 @@ function principalGiven(record) {
   return '';
 }
 
-// A group's hits (in their order) with each event found in two books once: the first
-// of the two gets the other as `parallel`, and the other leaves the list
+// Two records read of one entry: each person both name (by role) has the same first
+// given name in both, the principal among them
+function sameEntry(a, b) {
+  if (!principalGiven(a) || !sameGiven(principalGiven(a), principalGiven(b))) return false;
+  for (const p of a.people || []) {
+    const q = (b.people || []).find((x) => x.roleEnglish === p.roleEnglish);
+    if (q && firstGiven(p.name) && firstGiven(q.name) && !sameGiven(firstGiven(p.name), firstGiven(q.name))) return false;
+  }
+  return true;
+}
+
+// A group's hits (in their order) with each event found twice once: in two books, or
+// twice in one (DA had some church books transcribed again, years apart, the entries
+// with IDs of their own). The first of the two gets the other as `parallel`, and the
+// other leaves the list.
 function pairParallel(hits) {
   const clusters = new Map();
   for (const hit of hits) {
@@ -533,10 +546,13 @@ function pairParallel(hits) {
     const inSource = (url) => cluster.filter((h) => h.sourceUrl === url).length;
     for (const a of cluster) {
       if (partner.has(a)) continue;
-      const others = cluster.filter((b) => !partner.has(b) && b.sourceUrl !== a.sourceUrl && sameGiven(firstGiven(a.name), firstGiven(b.name)));
+      const others = cluster.filter((b) => !partner.has(b) && b !== a && sameGiven(firstGiven(a.name), firstGiven(b.name)));
       const given = principalGiven(a.record);
-      // Records read: the principals must agree; else the only one in each source
+      // Records read: the principals must agree; else the only one in each source. Two
+      // of one source only when both were read and name the same people (not two
+      // children of one name baptized that day)
       const fits = others.filter((b) => {
+        if (b.sourceUrl === a.sourceUrl) return !!a.record && !!b.record && sameEntry(a.record, b.record);
         const other = principalGiven(b.record);
         return given && other ? sameGiven(given, other) : inSource(a.sourceUrl) === 1 && inSource(b.sourceUrl) === 1;
       });

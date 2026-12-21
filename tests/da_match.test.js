@@ -377,6 +377,22 @@ test('pairParallel(): twins are paired only by their checked records', () => {
   assert.equal(w.pairParallel([c, d]).length, 2);
 });
 
+// Report: DA has some church books transcribed twice, an entry in each with its own IDs
+test('pairParallel(): an entry in a book\'s two transcriptions pairs once both records are read and agree', () => {
+  const lars = () => [hitIn('t1', BOOK_A), hitIn('t2', BOOK_A)];
+  assert.equal(w.pairParallel(lars()).length, 2, 'not read: two events');
+  const [a, b] = lars();
+  a.record = baptism('Lars'); b.record = baptism('Lars');
+  const out = w.pairParallel([a, b]);
+  assert.deepEqual(out.map((h) => h.id), ['t1']);
+  assert.equal(out[0].parallel, b);
+  // one of them read only, another child, or the child's father another man: two entries
+  assert.equal(w.pairParallel([hitIn('t1', BOOK_A, { record: baptism('Lars') }), hitIn('t2', BOOK_A)]).length, 2);
+  assert.equal(w.pairParallel([hitIn('t1', BOOK_A, { record: baptism('Lars') }), hitIn('t2', BOOK_A, { record: baptism('Astri') })]).length, 2);
+  const otherFather = { people: [{ name: 'Lars', roleEnglish: 'Child' }, { name: 'Ola Larsen', roleEnglish: 'Father' }] };
+  assert.equal(w.pairParallel([hitIn('t1', BOOK_A, { record: baptism('Lars') }), hitIn('t2', BOOK_A, { record: otherFather })]).length, 2);
+});
+
 // Report #10: DA writes "!!" for a name it couldn't read and "??" for letters
 test("nameMatch(), nameClose(), scoreHit(): DA's \"!!\" and \"??\" are never a match nor against one", () => {
   assert.equal(w.nameMatch('!!', 'Lars'), false);

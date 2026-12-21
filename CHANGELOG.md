@@ -22,6 +22,15 @@ fixes, new features, changes that break what users have).
 - **Abbreviations without their point:** a position written "Gmd" (or "Gdm",
   "Husm", "Hj. Dtr") had no English, while "Gmd." was read as a farmer. Both are
   now, in the notes, the search page and the occupation offered for the tree.
+- **An entry transcribed twice is one source:** Digitalarkivet has some church
+  books transcribed twice, years apart, so the same baptism can be there twice in
+  one book, each with its own permanent ID. Both got the same title, and the
+  linker said the SourceBox's source "is of another record". The search page now
+  shows the two as one hit ("Also in another transcription of the book"), and the
+  linker makes one source of them: its notes name the other transcription's entry
+  and list where the two differ (the page, a birth year only one of them has). A
+  source already in your SourceBox made from the other transcription is used,
+  with this entry added to its notes.
 
 ## 1.8.9 - 2026-12-18
 

@@ -389,6 +389,12 @@ says is lost. You pair the people once, and both sources are attached to them; t
 tags go on the ministerialbok's source only. An entry found in one book only is a
 single source as before.
 
+Some books Digitalarkivet transcribed twice, years apart, so one entry can also turn
+up twice in the same book. The search page shows it as one hit, with "Also in another
+transcription of the book", and the linker makes a single source of the two, its notes
+naming the other transcription's entry and where the two differ. A source in your
+SourceBox made from either transcription is used for both.
+
 When the linker opens, it first looks in your SourceBox on FamilySearch, as FS's own
 Source Linker flags a record you've attached before; until it's done, the page says
 what it's doing, and the source and the people appear when it knows. It reads

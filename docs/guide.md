@@ -166,6 +166,14 @@ entries side by side with their differences marked, and a source for each book. 
 pair the people once, and both sources go to them; the tags go on the
 ministerialbok's source. Each source's notes say where the two books differ.
 
+Digitalarkivet also has some books transcribed twice, years apart (a volunteer's
+transcription and a historical society's), so the same entry can turn up twice in one
+book, each with its own permanent ID. The search page shows it as one hit, "Also in
+another transcription of the book", and the linker makes one source of the two: its
+notes name the other transcription's entry and where the two differ. When your SourceBox
+already has the source, made from the other transcription, the linker uses it and adds
+this entry to its notes.
+
 ## 7. Add the record's facts to the tree
 
 Under each person's table, **Add to FamilySearch** lists what the record could add:

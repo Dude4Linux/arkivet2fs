@@ -567,6 +567,141 @@ test('loadParallel(): the ministerialbok\'s entry is the main record, whichever 
   await assert.rejects(win.loadParallel(opened, 'https://example.org/pd1'), /Not a Digitalarkivet address/);
 });
 
+// --- An entry DA has in two transcriptions of one book -------------------------------
+// Report: a 1802 baptism transcribed by a volunteer and again by a historical society,
+// each entry with its own IDs: one source of both, not two of one title
+
+const AGAIN = 'https://www.digitalarkivet.no/en/pd99000000000429';
+const transcriptions = () => [record('baptism-1802'), record('baptism-1802-again')];
+// DA's pages of both, by their view and permanent addresses
+function daAnswers(win) {
+  const page = (name) => () => fixtureDoc(win, 'da/' + name + '.html').documentElement.outerHTML;
+  const pages = {
+    [fixtureUrl('da/baptism-1802.html')]: page('baptism-1802'), 'https://www.digitalarkivet.no/en/pd99000000000420': page('baptism-1802'),
+    [fixtureUrl('da/baptism-1802-again.html')]: page('baptism-1802-again'), [AGAIN]: page('baptism-1802-again')
+  };
+  return async (address) => (pages[String(address)] ? new Response(pages[String(address)]()) : new Response('Not found', { status: 404 }));
+}
+
+test('compareRecords() and transcriptionNote(): the page and what only one transcription has are differences', () => {
+  const [a, b] = transcriptions();
+  const rows = w.compareRecords(a, b);
+  assert.deepEqual(plain(rows.find((r) => r.label === 'Page')), { label: 'Page', a: 'p. 4', b: 'p. 3b', same: false });
+  assert.equal(w.transcriptionNote(b, rows, 'b'), '--- Also transcribed as ---\n' +
+    'Permanent ID pd99000000000429, ' + AGAIN + '\n' +
+    'Differences there:\n' +
+    'Page: p. 3b (here: p. 4)\n' +
+    'Birth year: 1802* (not here)\n' +
+    'Introduction: 06-13 (not here)\n' +
+    'Child: Gudmund (b. 1802*) (here: Gudmund)\n' +
+    'Father: Tormund Gudmundsen (Gmd. [farmer], res. Furhaug) (here: Tormund Gudmundsen (Gmd [farmer], res. Furhaug))');
+  assert.match(w.transcriptionNote(a, rows, 'a'), /\nBirth year: not there \(here: 1802\*\)\n/);
+});
+
+test('loadParallel(): an entry of the same book is the other transcription, the opened one the main record', async () => {
+  const win = load([...SHARED, 'linker.js'], { html: 'linker.html', fetch: (u) => fetcher(u), fast: true });
+  const fetcher = daAnswers(win);
+  const opened = await win.loadFromDA(fixtureUrl('da/baptism-1802-again.html'));
+  const both = await win.loadParallel(opened, fixtureUrl('da/baptism-1802.html'));
+  assert.equal(both.main, opened);
+  assert.equal(both.parallel, undefined);
+  assert.equal(both.transcription.record.permanentId, 'pd99000000000420');
+});
+
+test('fillTranscription(): one source, its notes naming the other entry; both entries\' IDs are the record\'s', () => {
+  const win = load([...SHARED, 'linker.js'], { html: 'linker.html' });
+  const state = value(win, 'state');
+  const [a, b] = [win.extractRecord(fixtureDoc(win, 'da/baptism-1802.html'), fixtureUrl('da/baptism-1802.html')),
+    win.extractRecord(fixtureDoc(win, 'da/baptism-1802-again.html'), fixtureUrl('da/baptism-1802-again.html'))];
+  Object.assign(state, { record: a, people: win.recordPeople(a) });
+  win.fillSource(a);
+  win.fillTranscription({ record: b });
+  const $ = (id) => win.document.getElementById(id);
+  assert.equal($('parallel').hidden, true, 'not a second source');
+  assert.equal($('transcription').hidden, false);
+  assert.equal($('compare-t').querySelectorAll('tr.differs').length, 5);
+  assert.match($('f-notes').value, /\n\n--- Also transcribed as ---\nPermanent ID pd99000000000429, /);
+  win.fillTranscription({ record: b });  // again: the section once
+  assert.equal($('f-notes').value.split('--- Also transcribed as ---').length, 2);
+  assert.deepEqual(plain(win.sameRecordIds(0)).sort(), ['pd99000000000420', 'pd99000000000422', 'pd99000000000424',
+    'pd99000000000429', 'pd99000000000431', 'pd99000000000433']);
+  const plan = win.readPlan(false);
+  assert.equal(plan.parallel, undefined);
+  assert.equal(plan.source.url, a.url);
+});
+
+// The SourceBox's source as the extension made it from the other transcription
+const otherTranscriptionSource = (b) => ({ title: b.title, date: b.date, url: b.url, citation: b.citation,
+  notes: b.notes + '\n\nCreated by Arkivet2FS 1.9.0, 1 December 2026' });
+
+test('withFsChoices(): the SourceBox\'s source of the other transcription is kept, this entry added to its notes', () => {
+  const win = load([...SHARED, 'linker.js'], { html: 'linker.html' });
+  const state = value(win, 'state');
+  const [a, b] = [win.extractRecord(fixtureDoc(win, 'da/baptism-1802.html'), fixtureUrl('da/baptism-1802.html')),
+    win.extractRecord(fixtureDoc(win, 'da/baptism-1802-again.html'), fixtureUrl('da/baptism-1802-again.html'))];
+  Object.assign(state, { record: a, people: win.recordPeople(a) });
+  win.fillSource(a);
+  win.fillTranscription({ record: b });
+  const fs = otherTranscriptionSource(b);
+  state.fsCheck = { sources: [{ title: a.title, id: 'TEST-S01', ids: ['TEST-S01'], persons: [], fields: fs }] };
+  const out = win.withFsChoices(win.reviewedSource('f'), 0);
+  assert.equal(out.url, b.url);
+  assert.equal(out.citation, b.citation);
+  assert.ok(out.notes.startsWith(fs.notes.trim() + '\n\n--- Also transcribed as ---\nPermanent ID pd99000000000420, '), out.notes);
+  assert.match(out.notes, /\nPage: p\. 4 \(here: p\. 3b\)\n/);
+  // the notes have this entry already: as they are
+  state.fsCheck.sources[0].fields = { ...fs, notes: out.notes };
+  assert.equal(win.withFsChoices(win.reviewedSource('f'), 0).notes, out.notes);
+  // the SourceBox's source made from this entry: the record's fields, its notes merged as before
+  state.fsCheck.sources[0].fields = { ...win.reviewedSource('f'), citation: a.citation.replace('p. 4', 'p. 5') };
+  assert.equal(win.withFsChoices(win.reviewedSource('f'), 0).citation, a.citation);
+});
+
+test('checkOnFamilySearch(): the SourceBox\'s source of this title made from the other transcription is found to be this entry\'s', async () => {
+  let fetcher;
+  const fsFields = [];
+  const { chrome, asked } = fakeFs({
+    findSource: ({ title }) => ({ ok: true, sources: [{ id: 'TEST-S01', title }] }),
+    attachedTo: () => ({ ok: true, persons: [{ pid: 'TEST-GUD', name: 'Gudmund Tormundsen' }] }),
+    // fs_attach.js: of another record unless sameRecord has the other transcription's IDs
+    editSource: ({ sameRecord }) => (sameRecord.includes('pd99000000000429')
+      ? { ok: true, sourceId: 'TEST-S01', fields: fsFields[0] }
+      : { ok: false, otherRecord: true, sourceId: 'TEST-S01', other: 'pd99000000000429', fields: fsFields[0] })
+  });
+  const win = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome, fetch: (u) => fetcher(u), fast: true });
+  fetcher = daAnswers(win);
+  const state = value(win, 'state');
+  const a = win.extractRecord(fixtureDoc(win, 'da/baptism-1802.html'), fixtureUrl('da/baptism-1802.html'));
+  const b = win.extractRecord(fixtureDoc(win, 'da/baptism-1802-again.html'), fixtureUrl('da/baptism-1802-again.html'));
+  fsFields.push(otherTranscriptionSource(b));
+  Object.assign(state, { record: a, people: win.recordPeople(a) });
+  win.fillSource(a);
+  await win.checkOnFamilySearch();
+  const $ = (id) => win.document.getElementById(id);
+  assert.deepEqual(plain(asked.map(([name]) => name)), ['findSource', 'attachedTo', 'editSource', 'findSource', 'attachedTo', 'editSource']);
+  assert.equal(state.transcription.record.permanentId, 'pd99000000000429');
+  assert.equal(state.fsCheck.sources[0].id, 'TEST-S01');
+  assert.ok(state.fsCheck.sources[0].fields);
+  assert.equal($('transcription').hidden, false);
+  assert.match($('fs-fields').textContent, /made from the entry in the book's other transcription/);
+  assert.equal(win.withFsChoices(win.reviewedSource('f'), 0).url, b.url);
+
+  // its record another child's baptism in the book, or not read: still another record's
+  for (const answer of [(html) => html.replace(/Gudmund\b/g, 'Ola'), null]) {
+    const win2 = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome, fast: true, fetch: async (u) => {
+      const page = await daAnswers(win)(u);
+      return answer && page.ok ? new Response(answer(await page.text())) : new Response('Not found', { status: 404 });
+    } });
+    const state2 = value(win2, 'state');
+    Object.assign(state2, { record: a, people: win2.recordPeople(a) });
+    win2.fillSource(a);
+    await win2.checkOnFamilySearch();
+    assert.equal(state2.transcription, null);
+    assert.equal(state2.fsCheck.sources[0].otherRecord, 'pd99000000000429');
+    assert.match(win2.document.getElementById('fs-fields').textContent, /is of another record/);
+  }
+});
+
 // --- What FS already has (the SourceBox check) -------------------------------------
 
 const SOURCE = (persons, ids = ['TEST-S01']) => ({ title: 'T', book: '', id: ids[0] || null, ids, persons });

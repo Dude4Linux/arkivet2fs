@@ -837,7 +837,7 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-const state = { record: null, parallel: null, people: [], fs: null, trees: {}, rows: [], running: false, trusted: false, fsCheck: null, books: [''] };
+const state = { record: null, parallel: null, transcription: null, people: [], fs: null, trees: {}, rows: [], running: false, trusted: false, fsCheck: null, books: [''] };
 const $ = (id) => document.getElementById(id);
 
 function relationLabel(tree) {
@@ -2466,10 +2466,12 @@ function fillSource(record, prefix = 'f') {
 
 // The other book's record and both books (their DA source pages, readSourcePage());
 // the ministerialbok's record is `main`, the other `parallel`. A book that can't be
-// read is null.
+// read is null. An entry of the same book (DA's source), in its other transcription:
+// `transcription`, the opened record `main`.
 async function loadParallel(loaded, also) {
   if (!onDigitalArkivet(also)) throw new Error('Not a Digitalarkivet address: ' + also);
   const other = await loadFromDA(also);
+  if (sameBook(loaded.record, other.record)) return { main: loaded, transcription: other };
   const book = async (record) => {
     try { return record.sourceUrl ? await fetchSource(record.sourceUrl) : null; } catch (e) {
       console.warn('arkivet2fs: could not read the source page ' + record.sourceUrl, e);
@@ -2530,13 +2532,15 @@ function matchByRole(as, bs, role, name) {
   return pairs.concat(left.map((b) => [null, b]));
 }
 
-// The two entries side by side, from what their sources say: the date, each field of
-// the notes, each person → [{ label, a, b, same }]
+// The two entries side by side, from what their sources say: the date, the page (the
+// citation's), each field of the notes, each person → [{ label, a, b, same }]
 function compareRecords(a, b) {
   const rows = [];
   const norm = (v) => String(v || '').replace(/\s+/g, ' ').trim().toLowerCase();
   const add = (label, x, y) => { if (x || y) rows.push({ label, a: x || '', b: y || '', same: norm(x) === norm(y) }); };
+  const page = (r) => (String(r.citation || '').match(/, (pp?\. [^,;]+),/) || [])[1];
   add('Date', a.date, b.date);
+  add('Page', page(a), page(b));
   const ea = noteEntries(a.notes), eb = noteEntries(b.notes);
   const value = (list, label) => list.filter((f) => f.label === label).map((f) => f.value).join('; ');
   for (const label of new Set([...ea.fields, ...eb.fields].map((f) => f.label))) add(label, value(ea.fields, label), value(eb.fields, label));
@@ -2549,10 +2553,22 @@ function compareRecords(a, b) {
 // The notes' section on the other book's entry (English, as the source is), with
 // where it differs: "Mother: Astri Larsdtr. (here: Astri Larsdatter)"
 function parallelNote(other, book, rows, theirs) {
-  const ours = theirs === 'a' ? 'b' : 'a';
   const place = bookPlace(book);
-  const lines = ['--- Also recorded in ---',
-    bookName(book, other) + (place ? ' (' + place + ')' : '') + (other.permanentId ? ', Permanent ID ' + other.permanentId : '') + ', ' + other.url];
+  return entryNote('--- Also recorded in ---',
+    bookName(book, other) + (place ? ' (' + place + ')' : '') + (other.permanentId ? ', Permanent ID ' + other.permanentId : '') + ', ' + other.url, rows, theirs);
+}
+
+// The notes' section on the entry in the book's other transcription, the same way
+const TRANSCRIBED = '--- Also transcribed as ---';
+function transcriptionNote(other, rows, theirs) {
+  return entryNote(TRANSCRIBED, (other.permanentId ? 'Permanent ID ' + other.permanentId + ', ' : '') + other.url, rows, theirs);
+}
+
+// The other entry's section: its heading, where it is, and the rows (compareRecords())
+// where it differs from this one (`theirs`, 'a' or 'b', is its side)
+function entryNote(heading, where, rows, theirs) {
+  const ours = theirs === 'a' ? 'b' : 'a';
+  const lines = [heading, where];
   const differs = rows.filter((r) => !r.same);
   if (!differs.length) lines.push('The two entries agree.');
   else {
@@ -2572,13 +2588,73 @@ function counterpart(person) {
   return pair ? pair[1] : null;
 }
 
+// --- An entry transcribed twice ---------------------------------------------------
+// DA had some church books transcribed again, years apart (a historical society's
+// after a volunteer's), and has both, an entry in each with its own IDs: the same
+// title, the same people. One source is made of it, or the SourceBox's source of the
+// other transcription is used (its fields kept, this one's entry added to its notes,
+// withFsChoices()); its notes name the other transcription's entry and where the two
+// differ. Found by the search (a hit's `also` of the same source, pairParallel()) or by
+// the SourceBox check (transcribedAgain()).
+
+// Two records of one DA source (one book's transcriptions)
+const sameBook = (a, b) => !!a && !!b && !!a.sourceUrl && a.sourceUrl === b.sourceUrl;
+
+// The other transcription's entry: in `state.transcription` ({record, rows}), in the
+// notes ("--- Also transcribed as ---") and side by side under the source
+function fillTranscription(other) {
+  const rows = compareRecords(state.record, other.record);
+  state.transcription = { record: other.record, rows };
+  const notes = $('f-notes');
+  if (!notes.value.includes(TRANSCRIBED)) notes.value = notes.value.trim() + '\n\n' + transcriptionNote(other.record, rows, 'b');
+  showComparison(rows, t('This transcription'), t('The other transcription'), $('compare-t'));
+  $('transcription').hidden = false;
+}
+
+// The SourceBox's source of this title is of another record, made by this extension
+// from the same book (its citation quotes the source title): when its record (its web
+// page, read from DA) is this entry in the book's other transcription, that's taken as
+// such (fillTranscription()), and the check is made again
+async function transcribedAgain(found) {
+  const fields = found && found.otherFields;
+  const record = state.record;
+  if (!fields || state.parallel || state.transcription || !record || !record.sourceTitle) return false;
+  if (!String(fields.citation || '').includes('"' + record.sourceTitle + ',"') || !onDigitalArkivet(fields.url)) return false;
+  try {
+    const other = await loadFromDA(fields.url);
+    if (!sameBook(record, other.record) || other.record.date !== record.date || !sameEntry(record, other.record)) return false;
+    fillTranscription(other);
+    return true;
+  } catch (e) {
+    console.warn('arkivet2fs: could not read the record of the SourceBox\'s source ' + fields.url, e);
+    return false;
+  }
+}
+
+// FS's copy of the source is of the other transcription's entry: its web page and
+// citation name that entry's IDs, none of this one's
+function ofOtherTranscription(fields) {
+  if (!state.transcription || !fields) return false;
+  const text = (fields.url || '') + '\n' + (fields.citation || '');
+  const named = (record) => [record.primaryPersonId, ...(record.people || []).map((p) => p.id)].some((id) => id && text.includes(id));
+  return named(state.transcription.record) && !named(state.record);
+}
+
+// FS's notes (the other transcription's entry) with this entry's section added, once
+function withThisTranscription(fsNotes) {
+  const notes = fsNotes.trim();
+  const id = state.record.permanentId;
+  if (notes.includes(TRANSCRIBED) && (!id || notes.includes(id))) return notes;
+  return notes + '\n\n' + transcriptionNote(state.record, state.transcription.rows, 'a');
+}
+
 // The comparison table: what each book says, differences marked
-function showComparison(rows, mainName, otherName) {
+function showComparison(rows, mainName, otherName, table = $('compare')) {
   const cell = (tag, text) => el(tag, { text });
-  $('compare').replaceChildren(
+  table.replaceChildren(
     el('thead', {}, [el('tr', {}, [cell('th', ''), cell('th', mainName), cell('th', otherName)])]),
     el('tbody', {}, rows.map((r) => el('tr', { class: r.same ? '' : 'differs' },
-      [cell('th', r.label === 'Date' ? t('Date') : r.label), cell('td', r.a || '—'), cell('td', r.b || '—')])))
+      [cell('th', ['Date', 'Page'].includes(r.label) ? t(r.label) : r.label), cell('td', r.a || '—'), cell('td', r.b || '—')])))
   );
 }
 
@@ -3090,10 +3166,13 @@ function olderCopy(fs, ours) {
   return /^Permanent ID: /.test(first(ours)) && first(fs) === first(ours);
 }
 
-// The choice for a differing field: 'record', 'fs', or for the notes 'merge'
+// The choice for a differing field: 'record', 'fs', or for the notes 'merge'. FS's
+// source of the other transcription's entry keeps its fields, the notes with this
+// entry added.
 function fieldChoice(i, d) {
   const kept = (state.fieldChoices || {})[i + ':' + d.key];
   if (kept) return kept;
+  if (!i && ofOtherTranscription((fsSource(0) || {}).fields)) return d.key === 'notes' ? 'merge' : 'fs';
   return d.key === 'notes' && !olderCopy(d.fs, d.ours) ? 'merge' : 'record';
 }
 
@@ -3102,10 +3181,11 @@ function withFsChoices(source, i) {
   const fs = fsSource(i);
   if (!fs) return source;
   const out = { ...source };
+  const transcribed = !i && ofOtherTranscription(fs.fields);
   for (const d of sourceDiffs(fs.fields, source)) {
     const choice = fieldChoice(i, d);
     if (choice === 'fs') out[d.key] = d.fs;
-    else if (choice === 'merge') out[d.key] = mergeNotes(d.fs, d.ours);
+    else if (choice === 'merge') out[d.key] = transcribed ? withThisTranscription(d.fs) : mergeNotes(d.fs, d.ours);
   }
   return out;
 }
@@ -3128,12 +3208,17 @@ function showSourceDiffs() {
     box.hidden = !diffs.length;
     if (!diffs.length) { box.replaceChildren(); return; }
     const choices = state.fieldChoices || (state.fieldChoices = {});
+    const transcribed = !i && ofOtherTranscription(fs.fields);
     box.replaceChildren(
-      el('div', { class: 'label muted', text: t('Your SourceBox has this source with other fields. For each: keep FamilySearch\'s, or use the record\'s as below?') }),
+      el('div', { class: 'label muted', text: transcribed
+        ? t('Your SourceBox has this source, made from the entry in the book\'s other transcription; it is used, with this entry added to its notes. For each field: keep FamilySearch\'s, or use this record\'s as below?')
+        : t('Your SourceBox has this source with other fields. For each: keep FamilySearch\'s, or use the record\'s as below?') }),
       ...diffs.map((d) => {
         const select = el('select', { 'aria-label': t(d.label) }, [
           el('option', { value: 'record', text: t('Use the record\'s (as below)') }),
-          ...(d.key === 'notes' ? [el('option', { value: 'merge', text: t('Keep FamilySearch\'s, with the record\'s new lines added') })] : []),
+          ...(d.key === 'notes' ? [el('option', { value: 'merge', text: transcribed
+            ? t('Keep FamilySearch\'s, with this transcription\'s entry added')
+            : t('Keep FamilySearch\'s, with the record\'s new lines added') })] : []),
           el('option', { value: 'fs', text: t('Keep FamilySearch\'s') })]);
         select.value = fieldChoice(i, d);
         select.addEventListener('change', () => { choices[i + ':' + d.key] = select.value; });
@@ -3208,8 +3293,11 @@ function sameRecordIds(i) {
   if (i) {
     for (const p of (state.parallel && state.parallel.record && state.parallel.record.people) || []) add(p.id);
   } else {
-    add(state.record && state.record.primaryPersonId);
-    for (const p of (state.record && state.record.people) || []) add(p.id);
+    // the entry's in the book's other transcription, too: one source of both
+    for (const record of [state.record, state.transcription && state.transcription.record]) {
+      add(record && record.primaryPersonId);
+      for (const p of (record && record.people) || []) add(p.id);
+    }
   }
   return [...ids];
 }
@@ -3254,12 +3342,13 @@ async function lookUpSources(tabId, titles, active = false, sources = []) {
 }
 
 // FS's fields of a source found by its title (the Edit Source dialog, cancelled):
-// `fields`, or `otherRecord` when it names another record, `notOurs` when this
-// extension didn't make it
+// `fields`, or `otherRecord` when it names another record (with `otherFields`, FS's,
+// when this extension made it: transcribedAgain()), `notOurs` when this extension
+// didn't make it
 async function readSourceFields(tabId, sourceId, source, active = false, title, sameRecord = []) {
   await navigate(tabId, SOURCEBOX_URL, active);
   const read = await step(tabId, 'editSource', { sourceId, source, title, sameRecord, read: true });
-  if (read.otherRecord) return { otherRecord: read.other || true };
+  if (read.otherRecord) return { otherRecord: read.other || true, ...(read.fields ? { otherFields: read.fields } : {}) };
   if (read.notOurs) return { notOurs: true };
   if (!read.ok) return { fieldsError: read.error };
   return { fields: read.fields };
@@ -3383,6 +3472,11 @@ async function checkOnFamilySearch() {
   }
   if (generation !== state.checkGeneration) return;
   state.fsCheck = result;
+  // the source of another record: this entry in the book's other transcription?
+  if (await transcribedAgain(result.sources && result.sources[0])) {
+    if (generation === state.checkGeneration) return checkOnFamilySearch();
+    return;
+  }
   showFsCheck();
 }
 
@@ -3572,6 +3666,7 @@ function doneIds() {
   for (const p of state.people || []) add(p.id);
   for (const p of (state.record && state.record.people) || []) add(p.id);
   for (const p of (state.parallel && state.parallel.record && state.parallel.record.people) || []) add(p.id);
+  for (const p of (state.transcription && state.transcription.record && state.transcription.record.people) || []) add(p.id);
   const params = new URLSearchParams(location.search);
   for (const name of ['rec', 'also']) add(((params.get(name) || '').match(/([a-z]{2}\d{14,})(?:[/?#]|$)/) || [])[1]);
   return [...ids];
@@ -4546,13 +4641,14 @@ async function main() {
     if (!loaded) throw new Error(t('No record given. Open the linker from a search hit, or with the extension icon on a DA record.'));
     // The same entry in the parish's other church book (a search hit's `also`):
     // the ministerialbok's is the main record
-    let parallel = null;
+    let parallel = null, transcription = null;
     if (params.get('rec') && params.get('also')) {
       try {
         status.textContent = t('Reading the entry in the other church book…');
         const both = await loadParallel(loaded, params.get('also'));
         loaded = both.main;
-        parallel = both.parallel;
+        parallel = both.parallel || null;
+        transcription = both.transcription || null;
       } catch (e) {
         const note = $('source-note');
         note.textContent = t('The entry in the other church book could not be read: {error}', { error: tMessage(e.message || String(e)) });
@@ -4566,6 +4662,7 @@ async function main() {
     state.people = ownHousehold(state.residence);
     if (parallel) fillParallel(loaded, parallel);
     else fillSource(loaded.record);
+    if (transcription) fillTranscription(transcription);
 
     // The FS person: the search's (the hit is theirs), or the last one searched
     const recent = await recentPersons();

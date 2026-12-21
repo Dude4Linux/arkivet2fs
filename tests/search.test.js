@@ -16,32 +16,38 @@ const NO_HITS = '<html><body><div id="resultListContainer">Your search resulted 
 
 // DA, as far as the fixtures go: the baptism search by first name, a census search,
 // and the 1846 baptism's record page; any other search finds nothing, any other
-// record isn't there
+// record isn't there. `parallel`: the baptism in the other church book too, or
+// 'again', in the same book's other transcription.
 function fakeDA({ parallel = false } = {}) {
+  const again = parallel === 'again';
   const asked = [];
   const fetch = async (address) => {
     const url = new URL(String(address));
     asked.push(url);
     if (url.pathname === '/en/search/persons/advanced') {
       if (url.searchParams.getAll('roles[]').includes('barn') && !url.searchParams.has('related_first_name')) {
-        return new Response(parallel ? inBothBooks(fixture('da/search-baptism.html')) : fixture('da/search-baptism.html'));
+        return new Response(parallel ? inBothBooks(fixture('da/search-baptism.html'), again) : fixture('da/search-baptism.html'));
       }
       if (url.searchParams.getAll('jt[]').length) return new Response(fixture('da/search-census.html'));
       return new Response(NO_HITS);
     }
     if (url.pathname.endsWith('/pd99000000000018')) return new Response(fixture('da/baptism-1846.html'));
-    if (parallel && url.pathname.endsWith('/pd99000000000990')) return new Response(otherBook(fixture('da/baptism-1846.html')));
+    if (parallel && url.pathname.endsWith('/pd99000000000990')) return new Response(otherBook(fixture('da/baptism-1846.html'), again));
     return new Response('Not found', { status: 404 });
   };
   return { fetch, asked };
 }
 
-// The 1846 baptism as the parish's other church book has it: its own ID and source
-const otherBook = (html) => html.replace(/pd99000000000018/g, 'pd99000000000990').replace(/\/en\/source\/9002/g, '/en/source/9099');
-function inBothBooks(html) {
+// The 1846 baptism as the parish's other church book has it: its own ID and source;
+// `again`, the same book transcribed again: its own ID, the same source
+const otherBook = (html, again) => {
+  const moved = html.replace(/pd99000000000018/g, 'pd99000000000990');
+  return again ? moved : moved.replace(/\/en\/source\/9002/g, '/en/source/9099');
+};
+function inBothBooks(html, again) {
   const units = html.split(/(?=<div class="unit")/);
   const i = units.findIndex((u) => u.includes('pd99000000000018'));
-  units.splice(i + 1, 0, otherBook(units[i]));
+  units.splice(i + 1, 0, otherBook(units[i], again));
   return units.join('');
 }
 
@@ -179,6 +185,21 @@ test('an entry in both of the parish\'s church books is one row, and "Review & A
   assert.match(params.get('also'), /^https:\/\/www\.digitalarkivet\.no\/.*pd99000000000990$/);
   assert.equal(params.get('pid'), 'TEST-001');
   assert.equal(groups[0].querySelectorAll('.hit-also').length, 1);
+});
+
+// Report: an entry DA has in two transcriptions of one book (a volunteer's and a
+// historical society's): one row once both records are read
+test('an entry in a book\'s two transcriptions is one row, and "Review & Attach" opens both', async () => {
+  const { w } = await searched({ parallel: 'again' });
+  const groups = [...w.document.querySelectorAll('section')].filter((s) => /^Baptism \(\d+\)/.test(s.textContent.trim()));
+  assert.match(groups[0].textContent.trim(), /^Baptism \(4\)/);
+  const also = groups[0].querySelector('.hit-also');
+  assert.ok(also, 'the other transcription is named under the hit');
+  assert.equal(also.textContent, 'Also in another transcription of the book: Lars');
+  assert.match(also.querySelector('a').href, /pd99000000000990$/);
+  const params = new URL(groups[0].querySelector('a.hit-attach').href).searchParams;
+  assert.match(params.get('rec'), /pd99000000000018$/);
+  assert.match(params.get('also'), /pd99000000000990$/);
 });
 
 test('DA down: the search stops with a warning, sends nothing more, and "Try again now" searches again', async () => {

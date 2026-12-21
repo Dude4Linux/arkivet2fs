@@ -763,6 +763,29 @@ test('editSource(): a source of this title for another record is left as it is',
   assert.equal(fs.cancelled, 1);
 });
 
+// The linker's check reads it: the same entry may be in the book's other transcription
+test('editSource(): read, a source of another record made by Arkivet2FS gives its fields; another\'s doesn\'t', async () => {
+  const source = { title: TITLE, url: 'https://www.digitalarkivet.no/view/255/pd99000000000002', citation: 'New citation', notes: 'New notes' };
+  let page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  let fs = editDialog(page, ON_FS);  // made by it: the citation's database
+  let answer = await page.step('editSource', { sourceId: 'TEST-S01', source, read: true });
+  assert.equal(answer.otherRecord, true);
+  assert.equal(answer.fields.citation, OLD_CITATION);
+  assert.equal(answer.fields.url, ON_FS['web-page']);
+  assert.equal(fs.saved, null);
+  assert.equal(fs.cancelled, 1);
+  page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  fs = editDialog(page, { ...ON_FS, citation: 'Written by hand, pd99000000000001' });
+  answer = await page.step('editSource', { sourceId: 'TEST-S01', source, read: true });
+  assert.equal(answer.otherRecord, true);
+  assert.equal(answer.fields, undefined);
+  // not read: no fields either
+  page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  fs = editDialog(page, ON_FS);
+  answer = await page.step('editSource', { sourceId: 'TEST-S01', source });
+  assert.equal(answer.fields, undefined);
+});
+
 test('editSource(): a source made from another person\'s entry of the record (the bride\'s of a marriage) is this record\'s (bug: taken for another)', async () => {
   const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
   const fs = editDialog(page, ON_FS);  // FS's source is of pd99000000000001

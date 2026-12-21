@@ -373,12 +373,14 @@ function hitRow(hit) {
   const done = entry ? doneLine(entry, treeref) : null;
   const link = hit.url ? el('a', { href: 'linker.html?' + new URLSearchParams(linkParams),
     target: '_blank', class: 'hit-attach', text: t(done ? 'Review again' : 'Review & Attach') }) : '';
-  // The event in the parish's other church book (pairParallel(), da_match.js)
+  // The event in the parish's other church book, or the entry in the book's other
+  // transcription (pairParallel(), da_match.js)
+  const again = !!hit.parallel && hit.parallel.sourceUrl === hit.sourceUrl;
   const also = hit.parallel ? el('span', { class: 'hit-also muted' }, [
-    t('Also in the other church book:') + ' ',
+    t(again ? 'Also in another transcription of the book:' : 'Also in the other church book:') + ' ',
     el('a', { href: daPageUrl(hit.parallel.url), target: '_blank', rel: 'noopener', text: hit.parallel.name || hit.parallel.id }),
-    hit.parallel.sourceUrl ? ', ' : '',
-    hit.parallel.sourceUrl ? el('a', { href: daPageUrl(hit.parallel.sourceUrl), target: '_blank', rel: 'noopener', text: hit.parallel.source }) : ''
+    hit.parallel.sourceUrl && !again ? ', ' : '',
+    hit.parallel.sourceUrl && !again ? el('a', { href: daPageUrl(hit.parallel.sourceUrl), target: '_blank', rel: 'noopener', text: hit.parallel.source }) : ''
   ]) : '';
   const source = hit.sourceUrl
     ? el('a', { href: daPageUrl(hit.sourceUrl), target: '_blank', rel: 'noopener', class: 'hit-source', text: hit.source })

@@ -372,10 +372,14 @@ if (!window.__arkivet2fsAttach) {
     const ours = recordIds(source.url, source.citation);
     for (const id of sameRecord) if (/^[a-z]{2}\d{14,}$/i.test(id || '')) ours.add(id.toLowerCase());
     const theirs = recordIds(fieldText('url'), fieldText('citation'), fieldText('notes'));
+    const allFields = () => Object.fromEntries(Object.keys(FIELDS).map((key) => [key, fieldText(key).replace(/\r\n/g, '\n')]));
     if (ours.size && ![...theirs].some((id) => ours.has(id))) {
+      // read: its fields too when this extension made it, which may be of the same entry
+      // in another transcription of the book (the linker's check)
+      const fields = read && madeByUs(fieldText('citation'), fieldText('notes')) ? { fields: allFields() } : {};
       const cancel = byTestId('source-cancel-button');
       if (cancel) cancel.click();
-      return { ok: false, otherRecord: true, sourceId, other: [...theirs][0] || '',
+      return { ok: false, otherRecord: true, sourceId, other: [...theirs][0] || '', ...fields,
         error: 'The source of this title in the SourceBox is of another record' + (theirs.size ? ' (' + [...theirs][0] + ')' : '') + '; nothing was changed.' };
     }
     // Nor a source of the record someone made by hand
@@ -386,7 +390,7 @@ if (!window.__arkivet2fsAttach) {
     }
     // Only read (the linker's check): FS's fields, the dialog cancelled
     if (read) {
-      const fields = Object.fromEntries(Object.keys(FIELDS).map((key) => [key, fieldText(key).replace(/\r\n/g, '\n')]));
+      const fields = allFields();
       const cancel = byTestId('source-cancel-button');
       if (cancel) cancel.click();
       await waitGone(() => byTestId('source-save-button'), 'the Edit Source form to close', 10000).catch(() => {});
