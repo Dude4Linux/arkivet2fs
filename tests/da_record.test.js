@@ -215,6 +215,14 @@ test("a census position's compound kin words get English: \"hans Søstersøn [si
   // the simple words as before, and an occupation's family word in passing is left
   assert.equal(english('hans Søster'), 'hans Søster [sister]');
   assert.equal(w.expandAbbreviations('Husmand'), 'Husmand [cottager]');
+  // an abbreviation without its point, as transcribed (bug: "Gmd" had no English)
+  assert.equal(w.expandAbbreviations('Gmd'), 'Gmd [farmer]');
+  assert.equal(w.expandAbbreviations('Gmd.'), 'Gmd. [farmer]');
+  assert.equal(w.expandAbbreviations('Gdm og Skomager'), 'Gdm [farmer] og Skomager [shoemaker]');
+  assert.equal(w.expandAbbreviations('Hj. Dtr'), 'Hj. Dtr [daughter living at home]');
+  assert.equal(w.expandAbbreviations('Føderaadsm'), 'Føderaadsm [retired farmer]');
+  assert.equal(w.expandAbbreviations('Gmd [farmer]'), 'Gmd [farmer]', 'not twice');
+  assert.equal(w.expandAbbreviations('Gmdx'), 'Gmdx', 'not inside a word');
   // a craft's journeyman and apprentice in one word (bug: "Sadelmagersvend" had no English)
   assert.equal(w.expandAbbreviations('Sadelmagersvend'), 'Sadelmagersvend [journeyman saddler]');
   assert.equal(w.expandAbbreviations('Skomakersvenn'), 'Skomakersvenn [journeyman shoemaker]');

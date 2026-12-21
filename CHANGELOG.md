@@ -19,6 +19,9 @@ fixes, new features, changes that break what users have).
   citation and are updated as before. They get a "Created by" line with the day
   their citation says the record was accessed (without a version), and a
   "Modified by" line.
+- **Abbreviations without their point:** a position written "Gmd" (or "Gdm",
+  "Husm", "Hj. Dtr") had no English, while "Gmd." was read as a farmer. Both are
+  now, in the notes, the search page and the occupation offered for the tree.
 
 ## 1.8.9 - 2026-12-18
 

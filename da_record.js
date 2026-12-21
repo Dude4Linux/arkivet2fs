@@ -52,11 +52,12 @@ function positionWords() {
 
   // --- Abbreviations in church-book positions and census occupations ---
   // These are transcribed from the original, so they're kept and the English is
-  // added after them: "Gmd." → "Gmd. [farmer]", "... Hj. Søn" → "... Hj. Søn [son living at home]"
+  // added after them: "Gmd." → "Gmd. [farmer]", "... Hj. Søn" → "... Hj. Søn [son living at home]".
+  // The point is often left out ("Gmd", "Husm"): one listed with it matches without too
   const abbreviations = [
     ['Gmd.', 'farmer'], ['Gaardm.', 'farmer'], ['Gdm.', 'farmer'],
-    ['Hmd.', 'cottager'], ['Husm.', 'cottager'], ['Husm', 'cottager'],
-    ['Føderaadsm.', 'retired farmer'], ['Føderaadsm', 'retired farmer'],
+    ['Hmd.', 'cottager'], ['Husm.', 'cottager'],
+    ['Føderaadsm.', 'retired farmer'],
     ['Ugk.', 'bachelor'], ['Ungk.', 'bachelor'],
     ['Enkem.', 'widower'],
     ['Hj. Søn', 'son living at home'], ['Hj. Dtr.', 'daughter living at home'],
@@ -146,15 +147,16 @@ function positionWords() {
 // census positions). Top-level, as the search page shows DA's positions with it too
 function expandAbbreviations(text, more = []) {
   let out = text || '';
-  const annotate = (word, english, flags) => {
-    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const annotate = (word, english, flags, point) => {
+    let escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (point) escaped = escaped.replace(/\\\.$/, '\\.?');  // an abbreviation's last point, or none
     // Whole words only (\b is ASCII-only, so use Unicode letter classes), and not
     // again where the English already follows (also after a point: "Husm." before "Husm")
     const re = new RegExp('(^|[^\\p{L}])(' + escaped + ')(?![\\p{L}])(?!\\.? \\[)', flags);
     out = out.replace(re, '$1$2 [' + english + ']');
   };
   const { abbreviations, occupations } = positionWords();
-  for (const [abbr, english] of abbreviations) annotate(abbr, english, 'gu');
+  for (const [abbr, english] of abbreviations) annotate(abbr, english, 'gu', true);
   for (const [words, english] of [...more, ...occupations]) for (const word of words) annotate(word, english, 'giu');
   // "med Jord"/"uden Jord" abbreviated after a word, as written: "Husm m j", "Husm. m.J.",
   // "Skræder u. j." (only after a word, so a lone "m" or "u" elsewhere isn't read so)
