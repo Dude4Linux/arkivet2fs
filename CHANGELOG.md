@@ -16,7 +16,9 @@ fixes, new features, changes that break what users have).
   the same title, made by hand rather than by the extension, is no longer updated.
   The linker says so under the source and asks for another title, and nothing is
   changed or attached. Sources made by earlier versions are known by their
-  citation and are updated as before, with a "Modified by" line.
+  citation and are updated as before. They get a "Created by" line with the day
+  their citation says the record was accessed (without a version), and a
+  "Modified by" line.
 
 ## 1.8.9 - 2026-12-18
 

@@ -242,12 +242,16 @@ if (!window.__arkivet2fsAttach) {
     return lines(notes).filter((l) => !STAMP.test(l.trim())).join('\n').trim();
   }
   // The notes with the mark: a new source's "Created by"; an update's "Modified by",
-  // after FS's own "Created by" (`fsNotes`), when it has one (a source made before the
-  // mark has none)
-  function stampNotes(notes, stamp, fsNotes) {
+  // after FS's own "Created by" (`fsNotes`). A source made before the mark has none:
+  // it gets one from the day its citation (`fsCitation`) says the record was accessed,
+  // the day it was made or its citation last rewritten, without a version, which
+  // the source doesn't tell
+  function stampNotes(notes, stamp, fsNotes, fsCitation) {
     if (!stamp) return notes;
+    const accessed = /Permanent ID:? [a-z]{2}\d{14,} \([^)]*? : accessed (\d{1,2} [A-Z][a-z]+ \d{4})\)/.exec(fsCitation || '');
     const created = fsNotes === undefined ? 'Created by Arkivet2FS ' + stamp
-      : lines(fsNotes).map((l) => l.trim()).find((l) => /^Created by Arkivet2FS\b/.test(l));
+      : lines(fsNotes).map((l) => l.trim()).find((l) => /^Created by Arkivet2FS\b/.test(l)) ||
+        (accessed ? 'Created by Arkivet2FS, ' + accessed[1] : '');
     const marks = [created, fsNotes === undefined ? '' : 'Modified by Arkivet2FS ' + stamp].filter(Boolean);
     const body = withoutStamp(notes);
     return (body ? body + '\n\n' : '') + marks.join('\n');
@@ -388,6 +392,7 @@ if (!window.__arkivet2fsAttach) {
       await waitGone(() => byTestId('source-save-button'), 'the Edit Source form to close', 10000).catch(() => {});
       return { ok: true, sourceId, fields };
     }
+    const fsCitation = fieldText('citation');  // before it's written over: its access day
     const changed = [];
     const missing = [];
     for (const [key, selector] of Object.entries(FIELDS)) {
@@ -406,7 +411,7 @@ if (!window.__arkivet2fsAttach) {
     // The notes, the linker's or FS's kept, marked as modified
     const notes = document.querySelector(FIELDS.notes);
     if (notes && (changed.includes('notes') || stamp)) {
-      setValue(notes, stampNotes(changed.includes('notes') ? source.notes : notes.value, stamp, notes.value));
+      setValue(notes, stampNotes(changed.includes('notes') ? source.notes : notes.value, stamp, notes.value, fsCitation));
     }
     const why = document.querySelector('textarea[data-testid="source-change-reason-field"]');
     if (why && reason) setValue(why, reason);

@@ -1867,6 +1867,16 @@ test('editSource(): a source made before the mark is known by its citation or no
   assert.equal(fs2.saved.citation, 'New citation');
 });
 
+test('editSource(): a source made before the mark gets its "Created by" from the citation\'s access day, without a version', async () => {
+  const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  const fs = editDialog(page, { ...ON_FS, citation: 'Vågå parish; database, National Archives of Norway, Digitalarkivet;\nPermanent ID: pd99000000000001 (https://www.digitalarkivet.no/en/pd99000000000001 : accessed 7 November 2026);' });
+  const answer = await page.step('editSource', { sourceId: 'TEST-S01', stamp: STAMP,
+    source: { title: TITLE, url: ON_FS['web-page'], citation: 'New citation', notes: 'New notes' } });
+  assert.equal(answer.ok, true, answer.error);
+  assert.equal(fs.saved.citation, 'New citation');
+  assert.equal(fs.saved.notes, 'New notes\n\nCreated by Arkivet2FS, 7 November 2026\nModified by Arkivet2FS 1.9.0, 21 December 2026');
+});
+
 test('editSource(): a source of the record someone made by hand is left as it is, also when only read', async () => {
   const hand = { ...ON_FS, citation: 'Vågå parish register 1842-1856, p. 12 (https://www.digitalarkivet.no/view/255/pd99000000000001)', notes: 'Found with Lars\'s baptism.' };
   const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);

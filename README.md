@@ -417,8 +417,9 @@ linker says so and leaves it as it is: give this source another title.
 Each source the extension creates says so at the end of its notes: "Created by
 Arkivet2FS 1.9.0, 21 December 2026" (the version and the day). An update adds or
 replaces a "Modified by" line, only when a field changed, and keeps the "Created by"
-line. Sources made before 1.9.0 are known by their citation, and get a "Modified by"
-line when updated.
+line. Sources made before 1.9.0 are known by their citation; when updated, they get a
+"Created by" line with the day their citation says the record was accessed (no
+version), and a "Modified by" line.
 
 The family comes from the FS person you started the search from. From the toolbar
 icon, the linker uses the last person you searched for when their name is in the
