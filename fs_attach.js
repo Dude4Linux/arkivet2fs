@@ -4,11 +4,14 @@
 //                  sources of exactly that title (reads only)
 //   attachedTo   — on a source's Attached To page: the persons and the couple
 //                  relationships it is attached to (reads only)
-//   createSource — in the SourceBox: Create Source, fill the form, Save, and find the
-//                  new source's row (its ID, from data-testid="row-<ID>-title")
+//   createSource — in the SourceBox: Create Source, fill the form (the notes marked
+//                  "Created by Arkivet2FS …"), Save, and find the new source's row (its
+//                  ID, from data-testid="row-<ID>-title")
 //   editSource   — in the SourceBox: the source's Edit, write the linker's fields over
-//                  those that differ, a change reason, Save (Cancel when none differ);
-//                  with `read`, FS's fields only, Cancel
+//                  those that differ (the notes marked "Modified by Arkivet2FS …"), a
+//                  change reason, Save (Cancel when none differ, or the source is
+//                  another record's or not one this extension made); with `read`, FS's
+//                  fields only, Cancel
 //   attach       — in the SourceBox: the row's Attach, "By ID" with the PID, the
 //                  reason, Attach
 //   coupleId     — on a spouse's page: the couple relationship of two spouses (its ID,
@@ -229,6 +232,36 @@ if (!window.__arkivet2fsAttach) {
     notes: 'textarea[data-testid="source-notes-field"]'
   };
 
+  // The mark on the sources this extension makes, the notes' last lines: "Created by
+  // Arkivet2FS 1.9.0, 21 December 2026" (`stamp`, the linker's: the version and the
+  // day, "1.9.0, 21 December 2026"), and once an update has changed the source, "Modified by Arkivet2FS …" (the
+  // latest only: FS keeps the source's history). Left out when fields are compared.
+  const STAMP = /^(Created|Modified) by Arkivet2FS\b/;
+  const lines = (text) => String(text || '').replace(/\r\n/g, '\n').split('\n');
+  function withoutStamp(notes) {
+    return lines(notes).filter((l) => !STAMP.test(l.trim())).join('\n').trim();
+  }
+  // The notes with the mark: a new source's "Created by"; an update's "Modified by",
+  // after FS's own "Created by" (`fsNotes`), when it has one (a source made before the
+  // mark has none)
+  function stampNotes(notes, stamp, fsNotes) {
+    if (!stamp) return notes;
+    const created = fsNotes === undefined ? 'Created by Arkivet2FS ' + stamp
+      : lines(fsNotes).map((l) => l.trim()).find((l) => /^Created by Arkivet2FS\b/.test(l));
+    const marks = [created, fsNotes === undefined ? '' : 'Modified by Arkivet2FS ' + stamp].filter(Boolean);
+    const body = withoutStamp(notes);
+    return (body ? body + '\n\n' : '') + marks.join('\n');
+  }
+  // A source this extension made: its mark, or, made before the mark (1.9.0), the
+  // citation every version wrote ("…; database, National Archives of Norway,
+  // Digitalarkivet…") or notes that start with the record's "Permanent ID: …". A
+  // source someone made by hand for the record has neither.
+  function madeByUs(citation, notes) {
+    return lines(notes).some((l) => STAMP.test(l.trim())) ||
+      /database, National Archives of Norway, Digitalarkivet/.test(citation || '') ||
+      /^Permanent ID:? [a-z]{2}\d{14,}/i.test(withoutStamp(notes));
+  }
+
   // A Create/Edit Source field filled in. The date is a combobox (seen 2026-11-12): text
   // set in it without picking FS's suggestion ("14 January 1828", the one listed) was
   // not kept, and the source saved with no date; the other fields are plain
@@ -258,7 +291,7 @@ if (!window.__arkivet2fsAttach) {
     const missing = [];
     for (const [key, selector] of Object.entries(FIELDS)) {
       const field = document.querySelector(selector);
-      if (field) await fillSourceField(field, source[key]);
+      if (field) await fillSourceField(field, key === 'notes' ? stampNotes(source.notes, source.stamp) : source[key]);
       else missing.push(key);
     }
     if (missing.includes('title')) throw new Error('The Create Source form has no title field.');
@@ -305,15 +338,17 @@ if (!window.__arkivet2fsAttach) {
   // field the linker has empty keeps what FS has. Nothing differs: Cancel, so the
   // source's history on FS gets no change.
   // A field as FS has it and as the linker has it are the same (line ends aside; a
-  // citation also when only the day it was accessed differs, which changes each run)
+  // citation also when only the day it was accessed differs, which changes each run;
+  // notes without the mark)
   function sameField(key, theirs, ours) {
-    const text = (s) => String(s || '').replace(/\r\n/g, '\n').trim();
+    const text = (s) => (key === 'notes' ? withoutStamp(s) : String(s || '').replace(/\r\n/g, '\n').trim());
     const access = (s) => (key === 'citation' ? s.replace(/ : accessed [^)]*\)/g, ' : accessed)') : s);
     return access(text(theirs)) === access(text(ours));
   }
 
-  // `title`: the title the SourceBox has it by, when not the source's own (an older one)
-  async function editSource({ sourceId, source, reason, read, title, sameRecord = [] }) {
+  // `title`: the title the SourceBox has it by, when not the source's own (an older
+  // one); `stamp`: the mark's version and day
+  async function editSource({ sourceId, source, reason, read, title, sameRecord = [], stamp }) {
     checkSourceBox();
     const findButton = () => byTestId('row-' + sourceId + '-edit-button');
     let button;
@@ -339,6 +374,12 @@ if (!window.__arkivet2fsAttach) {
       return { ok: false, otherRecord: true, sourceId, other: [...theirs][0] || '',
         error: 'The source of this title in the SourceBox is of another record' + (theirs.size ? ' (' + [...theirs][0] + ')' : '') + '; nothing was changed.' };
     }
+    // Nor a source of the record someone made by hand
+    if (!madeByUs(fieldText('citation'), fieldText('notes'))) {
+      const cancel = byTestId('source-cancel-button');
+      if (cancel) cancel.click();
+      return { ok: false, notOurs: true, sourceId, error: 'The source of this title in the SourceBox wasn\'t made by Arkivet2FS; nothing was changed.' };
+    }
     // Only read (the linker's check): FS's fields, the dialog cancelled
     if (read) {
       const fields = Object.fromEntries(Object.keys(FIELDS).map((key) => [key, fieldText(key).replace(/\r\n/g, '\n')]));
@@ -354,13 +395,18 @@ if (!window.__arkivet2fsAttach) {
       const want = (source[key] || '').trim();
       if (!field) { if (want) missing.push(key); continue; }
       if (!want || sameField(key, field.value, want)) continue;
-      await fillSourceField(field, source[key]);
+      if (key !== 'notes') await fillSourceField(field, source[key]);
       changed.push(key);
     }
     if (!changed.length) {
       const cancel = byTestId('source-cancel-button');
       if (cancel) cancel.click();
       return { ok: true, sourceId, changed, missing };
+    }
+    // The notes, the linker's or FS's kept, marked as modified
+    const notes = document.querySelector(FIELDS.notes);
+    if (notes && (changed.includes('notes') || stamp)) {
+      setValue(notes, stampNotes(changed.includes('notes') ? source.notes : notes.value, stamp, notes.value));
     }
     const why = document.querySelector('textarea[data-testid="source-change-reason-field"]');
     if (why && reason) setValue(why, reason);

@@ -411,7 +411,14 @@ under the source with FamilySearch's text and a choice: use the record's (the de
 or keep FamilySearch's. For the notes, the default keeps FamilySearch's and adds the
 record's lines they lack below, unless FamilySearch's notes are an older copy made by
 the extension; then the record's replace them. If a source of the same title in the
-SourceBox is of another record, the linker says so: give this source another title.
+SourceBox is of another record, or wasn't made by the extension (made by hand, say), the
+linker says so and leaves it as it is: give this source another title.
+
+Each source the extension creates says so at the end of its notes: "Created by
+Arkivet2FS 1.9.0, 21 December 2026" (the version and the day). An update adds or
+replaces a "Modified by" line, only when a field changed, and keeps the "Created by"
+line. Sources made before 1.9.0 are known by their citation, and get a "Modified by"
+line when updated.
 
 The family comes from the FS person you started the search from. From the toolbar
 icon, the linker uses the last person you searched for when their name is in the
@@ -424,7 +431,8 @@ The page lists each step as it goes:
    already there, in any folder, it uses that one instead and updates it: the title,
    date, web page, citation and notes as you reviewed them here replace FamilySearch's
    (a field left empty here keeps FamilySearch's, as does one you chose to keep), with "Updated from the record on
-   Digitalarkivet." as the reason for the change. The button then reads **Update source
+   Digitalarkivet." as the reason for the change. A source the extension didn't make
+   is left as it is, and nothing is attached. The button then reads **Update source
    and attach** (**Create or update sources and attach** with two church books, one
    source there and one not).
 2. It attaches the source to each chosen person by ID, with your reason. Someone who

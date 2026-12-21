@@ -4,6 +4,20 @@ One section per version. The release notes on GitHub come from here, so write fo
 the people who use the extension. The version is in `manifest.json` (MAJOR.MINOR.PATCH:
 fixes, new features, changes that break what users have).
 
+## 1.9.0 - 2026-12-21
+
+- **The sources say who made them:** a source the extension creates ends its notes
+  with "Created by Arkivet2FS 1.9.0, 21 December 2026", the version and the day.
+  When the extension updates a source, it adds a "Modified by" line with the
+  version and the day (replacing an earlier one), and keeps the "Created by"
+  line. A source with nothing to change is left alone, so FamilySearch's history
+  of the source gets no entry. The lines are not shown in the linker's Notes box.
+- **Sources you made yourself are left alone:** a source in your SourceBox with
+  the same title, made by hand rather than by the extension, is no longer updated.
+  The linker says so under the source and asks for another title, and nothing is
+  changed or attached. Sources made by earlier versions are known by their
+  citation and are updated as before, with a "Modified by" line.
+
 ## 1.8.9 - 2026-12-18
 
 - **A child's name in the "Last name" field:** when DigitalArkivet has a baptized

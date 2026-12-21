@@ -3050,8 +3050,6 @@ function reviewedSource(prefix) {
   return { title: v('title'), date: v('date'), url: v('url'), citation: v('citation'), notes: v('notes') };
 }
 
-const sameText = (a, b) => String(a || '').replace(/\r\n/g, '\n').trim() === String(b || '').replace(/\r\n/g, '\n').trim();
-
 // The SourceBox's copy of source i, when the check read it and the title is still the one checked
 function fsSource(i) {
   const check = state.fsCheck;
@@ -3060,14 +3058,20 @@ function fsSource(i) {
   return $(i ? 'g-title' : 'f-title').value.trim() === source.title ? source : null;
 }
 
-// A citation without the day it was accessed (" : accessed 2 November 2026)"), which
-// changes each run: two differing only in it are the same (fs_attach.js does the same)
-const withoutAccess = (text) => String(text || '').replace(/ : accessed [^)]*\)/g, ' : accessed)');
+// A field as compared with FS's (fs_attach.js does the same): a citation without the
+// day it was accessed (" : accessed 2 November 2026)"), which changes each run; notes
+// without the extension's mark ("Created by Arkivet2FS …", "Modified by …")
+function comparable(key, text) {
+  const s = String(text || '').replace(/\r\n/g, '\n');
+  if (key === 'citation') return s.replace(/ : accessed [^)]*\)/g, ' : accessed)').trim();
+  if (key === 'notes') return s.split('\n').filter((l) => !/^(Created|Modified) by Arkivet2FS\b/.test(l.trim())).join('\n').trim();
+  return s.trim();
+}
 
 // The fields that differ, both filled (an empty one here keeps FS's; one empty on FS is
 // filled from here): [{key, label, fs, ours}]
 function sourceDiffs(fs, ours) {
-  const same = (key) => (key === 'citation' ? sameText(withoutAccess(fs[key]), withoutAccess(ours[key])) : sameText(fs[key], ours[key]));
+  const same = (key) => comparable(key, fs[key]) === comparable(key, ours[key]);
   return SOURCE_FIELDS.filter(([key]) => (ours[key] || '').trim() && (fs[key] || '').trim() && !same(key))
     .map(([key, label]) => ({ key, label, fs: fs[key].replace(/\r\n/g, '\n').trim(), ours: ours[key] }));
 }
@@ -3113,9 +3117,11 @@ function showSourceDiffs() {
     if (!box) return;
     const fs = fsSource(i);
     const other = state.fsCheck && state.fsCheck.sources && state.fsCheck.sources[i];
-    if (other && other.otherRecord && $(prefix + '-title').value.trim() === other.title) {
+    if (other && (other.otherRecord || other.notOurs) && $(prefix + '-title').value.trim() === other.title) {
       box.hidden = false;
-      box.replaceChildren(el('p', { class: 'small bad', text: t('The source of this title in your SourceBox is of another record; give this source another title (add a name or the date).') }));
+      box.replaceChildren(el('p', { class: 'small bad', text: other.otherRecord
+        ? t('The source of this title in your SourceBox is of another record; give this source another title (add a name or the date).')
+        : t('The source of this title in your SourceBox wasn\'t made by Arkivet2FS, so it is left as it is; give this source another title (add a name or the date).') }));
       return;
     }
     const diffs = fs ? sourceDiffs(fs.fields, reviewedSource(prefix)) : [];
@@ -3208,13 +3214,26 @@ function sameRecordIds(i) {
   return [...ids];
 }
 
+// The mark's version and day for the notes of a source created or updated, "1.9.0,
+// 21 December 2026" (fs_attach.js writes "Created by Arkivet2FS 1.9.0, 21 December
+// 2026"), in English as the source is
+function sourceStamp(now = new Date()) {
+  let version = '';
+  try { version = chrome.runtime.getManifest().version; } catch (e) { /* not in the extension */ }
+  return [version, now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(', ');
+}
+
 // A source already in the SourceBox, written over with the fields as reviewed here;
 // fs_attach.js leaves it as it is when it names another record (a title shared by two)
+// or wasn't made by this extension
 async function updateSource(tabId, sourceId, source, title, sameRecord = []) {
-  const edited = await step(tabId, 'editSource', { sourceId, source, title, sameRecord, reason: t('Updated from the record on Digitalarkivet.') });
+  const edited = await step(tabId, 'editSource', { sourceId, source, title, sameRecord, stamp: sourceStamp(), reason: t('Updated from the record on Digitalarkivet.') });
   if (edited.otherRecord) {
     throw new Error(t('The source {id} in your SourceBox has this title but is of another record{other}; nothing was changed. Give this source another title (add a name or the date) and try again.',
       { id: sourceId, other: edited.other ? ' (' + edited.other + ')' : '' }));
+  }
+  if (edited.notOurs) {
+    throw new Error(t('The source {id} in your SourceBox has this title but wasn\'t made by Arkivet2FS; nothing was changed. Give this source another title (add a name or the date) and try again.', { id: sourceId }));
   }
   if (!edited.ok) throw new Error(t('The source could not be updated: {error}', { error: edited.error }));
   log(edited.changed.length ? t('Source updated: {fields}.', { fields: edited.changed.map((f) => t(f)).join(', ') })
@@ -3235,11 +3254,13 @@ async function lookUpSources(tabId, titles, active = false, sources = []) {
 }
 
 // FS's fields of a source found by its title (the Edit Source dialog, cancelled):
-// `fields`, or `otherRecord` when it names another record
+// `fields`, or `otherRecord` when it names another record, `notOurs` when this
+// extension didn't make it
 async function readSourceFields(tabId, sourceId, source, active = false, title, sameRecord = []) {
   await navigate(tabId, SOURCEBOX_URL, active);
   const read = await step(tabId, 'editSource', { sourceId, source, title, sameRecord, read: true });
   if (read.otherRecord) return { otherRecord: read.other || true };
+  if (read.notOurs) return { notOurs: true };
   if (!read.ok) return { fieldsError: read.error };
   return { fields: read.fields };
 }
@@ -3302,7 +3323,7 @@ async function lookUpSource(tabId, title, active = true, source = null, sameReco
     const mine = [];
     for (const id of ids) {
       const read = await readSourceFields(tabId, id, source, active, old.formerTitle, sameRecord);
-      if (read.otherRecord) continue;
+      if (read.otherRecord || read.notOurs) continue;
       if (!read.fields) throw new Error(read.fieldsError);
       mine.push(id);
       if (!fields) fields = read.fields;
@@ -3620,7 +3641,7 @@ async function run(attach) {
         // Written over with the fields as reviewed here
         await updateSource(tabId, sourceId, source, known.formerTitle, sameRecordIds(i));
       } else {
-        const created = await step(tabId, 'createSource', source);
+        const created = await step(tabId, 'createSource', { ...source, stamp: sourceStamp() });
         if (!created.ok) throw new Error(created.error);
         sourceId = created.sourceId;
         if (created.existing) {
@@ -4450,10 +4471,11 @@ function linkerReport() {
     return ['- Title: ' + v.title, '- Date: ' + v.date, '- Web page: ' + v.url, '- Citation:', ...reportBlock(v.citation), '- Notes:', ...reportBlock(v.notes),
       '- SourceBox: ' + (check.checking ? 'still checking' : check.error ? 'check failed: ' + check.error
         : !found ? 'not checked' : found.otherRecord ? 'a source of this title is of another record'
+          : found.notOurs ? 'a source of this title was not made by Arkivet2FS'
           : !found.id ? 'not there' : found.id + ', attached to ' + (found.persons.map((p) => p.pid).join(', ') || 'no one') + (found.ids.length > 1 ? ' (' + found.ids.length + ' sources of the title)' : '')),
       ...diffs.map((d) => '- Differs from the SourceBox: ' + d.key + ' (' + fieldChoice(i, d) + ')'),
       // What the SourceBox has where it isn't the same, also empty there (an update writes those too)
-      ...(fs ? SOURCE_FIELDS.filter(([key]) => !sameText(withoutAccess(fs.fields[key]), withoutAccess(v[key]))).flatMap(([key, label]) => {
+      ...(fs ? SOURCE_FIELDS.filter(([key]) => comparable(key, fs.fields[key]) !== comparable(key, v[key])).flatMap(([key, label]) => {
         const theirs = String(fs.fields[key] || '').trim();
         if (!theirs) return ['- SourceBox\'s ' + label + ': (empty)'];
         return theirs.includes('\n') || theirs.length > 80 ? ['- SourceBox\'s ' + label + ':', ...reportBlock(theirs)] : ['- SourceBox\'s ' + label + ': ' + JSON.stringify(theirs)];

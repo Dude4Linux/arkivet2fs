@@ -753,7 +753,8 @@ function fakeFs(answers, rejected = []) {
       },
       onUpdated: { addListener: (fn) => listeners.add(fn), removeListener: (fn) => listeners.delete(fn) }
     },
-    scripting: { async executeScript() { return []; } }
+    scripting: { async executeScript() { return []; } },
+    runtime: { getManifest: () => ({ version: '1.9.0' }) }
   };
   return { chrome, asked, windows, rejections, tabs };
 }
@@ -896,6 +897,43 @@ test('the SourceBox source of this title names another record: said under the so
   assert.match($('fs-fields').textContent, /is of another record/);
 });
 
+test('the SourceBox source of this title wasn\'t made by the extension: said under the source', async () => {
+  const { chrome } = fakeFs({
+    findSource: ({ title }) => ({ ok: true, sources: [{ id: 'TEST-S01', title }] }),
+    attachedTo: () => ({ ok: true, persons: [] }),
+    editSource: () => ({ ok: false, notOurs: true, sourceId: 'TEST-S01', error: 'not ours' })
+  });
+  const { win, $ } = checkedPage(chrome);
+  await win.checkOnFamilySearch();
+  assert.equal($('fs-fields').hidden, false);
+  assert.match($('fs-fields').textContent, /wasn't made by Arkivet2FS, so it is left as it is; give this source another title/);
+});
+
+test('the SourceBox copy differing only in the extension\'s mark: nothing to choose', async () => {
+  const { chrome } = fakeFs({
+    findSource: ({ title }) => ({ ok: true, sources: [{ id: 'TEST-S01', title }] }),
+    attachedTo: () => ({ ok: true, persons: [] }),
+    editSource: ({ source }) => ({ ok: true, sourceId: 'TEST-S01',
+      fields: { ...source, notes: source.notes + '\n\nCreated by Arkivet2FS 1.9.0, 1 December 2026\nModified by Arkivet2FS 1.9.0, 5 December 2026' } })
+  });
+  const { win, $ } = checkedPage(chrome);
+  await win.checkOnFamilySearch();
+  assert.equal($('fs-fields').hidden, true);
+});
+
+test('run(): a source the extension didn\'t make is neither changed nor attached', async () => {
+  const { chrome, asked } = fakeFs({
+    findSource: ({ title }) => ({ ok: true, sources: [{ id: 'TEST-S01', title }] }),
+    attachedTo: () => ({ ok: true, persons: [] }),
+    editSource: () => ({ ok: false, notOurs: true, sourceId: 'TEST-S01', error: 'not ours' }),
+    attach: () => { throw new Error('not attached'); }
+  });
+  const { win, $ } = checkedPage(chrome);
+  await win.run(true);
+  assert.deepEqual(plain(asked.map(([name]) => name)), ['findSource', 'attachedTo', 'editSource']);
+  assert.match($('log').textContent, /The source TEST-S01 in your SourceBox has this title but wasn't made by Arkivet2FS; nothing was changed\. Give this source another title/);
+});
+
 test('run(): a source partly attached before is used, and attached only to those who lack it', async () => {
   const { chrome, asked, tabs } = fakeFs({
     findSource: ({ title }) => ({ ok: true, sources: [{ id: 'TEST-S01', title }] }),
@@ -912,6 +950,7 @@ test('run(): a source partly attached before is used, and attached only to those
   assert.equal(asked[2][1].source.title, $('f-title').value);
   assert.equal(asked[2][1].source.citation, $('f-citation').value);
   assert.equal(asked[2][1].reason, 'Updated from the record on Digitalarkivet.');
+  assert.match(asked[2][1].stamp, /^\d+\.\d+\.\d+, \d{1,2} [A-Z][a-z]+ \d{4}$/);  // the mark's version and day
   // the record's people's entries: a source made from another of them is this record's
   const ids = state.record.people.map((p) => p.id).filter(Boolean);
   assert.ok(ids.length > 1);
@@ -958,6 +997,8 @@ test('run(): a title not in the SourceBox is created there', async () => {
   await win.run(true);
   assert.deepEqual(plain(asked.map(([name, args]) => name + (args.pid ? ' ' + args.pid : ''))), ['findSource', 'createSource', 'attach TEST-LAR', 'attach TEST-HAL']);
   assert.match($('log').textContent, /Source created \(TEST-S05\)/);
+  assert.equal(asked[1][1].title, $('f-title').value);
+  assert.equal(asked[1][1].stamp, win.sourceStamp());  // the version and today, for the mark
 });
 
 // A marriage's page, the groom, the bride and the groom's father paired

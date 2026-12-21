@@ -43,15 +43,6 @@ Skipped at a review, for a later release:
 
 ## Ideas for future versions
 
-- **Mark the sources the extension creates:** add "Created by: Arkivet2FS" to each
-  source it creates, so that one is always recognized, and refuse to update a source
-  it did not create (today a SourceBox source with the same title and record is
-  updated). Sources made before need to keep working: recognize them by their title
-  (as now), perhaps also by the citation's form ("Permanent ID: …" and
-  "database, National Archives of Norway, Digitalarkivet"), which `recordIds()`
-  already reads. To decide: where the mark goes (the citation, the notes, or
-  another field FS keeps), and that a hand-made source citing the same DA record
-  isn't taken for one of ours.
 - **Record both dates or places when sources disagree:** the linker now offers to
   keep FS's date or place or replace it with the record's; there's no way to keep
   both. Explore whether FS's **Custom Event** can hold an alternative birth,

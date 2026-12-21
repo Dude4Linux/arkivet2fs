@@ -96,7 +96,10 @@ scanned image (the citation links to it) when there is one: transcriptions have 
 
 If the source is already in your SourceBox, its box is green, with an **Attached To**
 link to who has it on FamilySearch. Where FamilySearch's copy differs from the record's,
-both are shown under the source with a choice of which to keep.
+both are shown under the source with a choice of which to keep. The extension updates
+only sources it made: their notes end with "Created by Arkivet2FS" and the version and
+day it was made (an update adds "Modified by" and the day). A source of the same title
+made by hand is left as it is; give this one another title.
 
 **The people.** Each person in the record has a row:
 
@@ -221,6 +224,7 @@ box at the top.
 | "FamilySearch's security service blocked the page …" | Open FamilySearch in a tab of this browser; its page says what to do. Then try again. |
 | A step failed and "The FamilySearch tab is left open where it stopped." | Look at the tab: a dialog may need you, or FamilySearch was slow. Steps that went through are done; running the linker again skips what's there already (the source, attachments, tags). |
 | "The source … in your SourceBox has this title but is of another record" | Two records share a title. Change this one's title (add a name or the date) and try again. Nothing was changed. |
+| "The source … in your SourceBox has this title but wasn't made by Arkivet2FS" | You, or someone, made a source of this title by hand. The extension doesn't change it. Change this one's title (add a name or the date) and try again. Nothing was changed. |
 | A FamilySearch window pops up and goes again | That's the linker reading FamilySearch. Leave it; it closes by itself. |
 | In Firefox, the extension is gone after a restart | A temporary add-on, loaded from a folder, lasts until Firefox closes. Install it from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/digitalarkivet-to-familysearch/) instead, which keeps it; or load it again from `about:debugging` (your data is kept). |
 | No **Digital Arkivet** entry on a FamilySearch person page | Reload the page. After updating the extension, open FamilySearch tabs get it back by themselves, but a tab left asleep may not. |

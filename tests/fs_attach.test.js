@@ -359,6 +359,7 @@ function createBox(home, all) {
       .map((tag, i) => `<${tag} data-testid="source-${['date', 'title', 'web-page', 'citation', 'notes'][i]}-field"></${tag}>`).join('') +
       '<button type="button" data-testid="source-save-button">Save</button>';
     form.querySelector('[data-testid="source-save-button"]').addEventListener('click', () => {
+      page.saved = { notes: form.querySelector('[data-testid="source-notes-field"]').value };
       form.remove();
       const at = w.Date.now();
       // Home's rows as they come in, until 3 s after the save (or a search)
@@ -419,7 +420,18 @@ test('createSource(): no new row with the title is an error, never another sourc
   assert.match(both.error, /more than one new source with its title/);
 });
 
-const ON_FS = { date: '6 April 1846', title: TITLE, 'web-page': 'https://www.digitalarkivet.no/view/255/pd99000000000001', citation: 'Old citation', notes: 'Old notes' };
+// FS's copy of a source the extension made before the mark: the citation's form is ours
+const OLD_CITATION = 'Old citation; database, National Archives of Norway, Digitalarkivet.';
+const STAMP = '1.9.0, 21 December 2026';
+
+test('createSource(): the notes end with the mark "Created by Arkivet2FS", the version and the day', async () => {
+  const page = createBox(() => [['TEST-S08', TITLE, SOURCE.date]], []);
+  const answer = await page.step('createSource', { ...SOURCE, stamp: STAMP });
+  assert.equal(answer.ok, true, answer.error);
+  assert.equal(page.saved.notes, 'Notes\n\nCreated by Arkivet2FS 1.9.0, 21 December 2026');
+});
+
+const ON_FS = { date: '6 April 1846', title: TITLE, 'web-page': 'https://www.digitalarkivet.no/view/255/pd99000000000001', citation: OLD_CITATION, notes: 'Old notes' };
 
 test('editSource(): writes the linker\'s fields over the source on FS, with a reason', async () => {
   const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
@@ -439,7 +451,7 @@ test('editSource(): the date is picked from FS\'s suggestions, so FS keeps it (b
   const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
   const fs = editDialog(page, { ...ON_FS, date: '' }, true);
   const answer = await page.step('editSource', { sourceId: 'TEST-S01',
-    source: { date: '23 August 1846', title: TITLE, url: ON_FS['web-page'], citation: 'Old citation', notes: 'Old notes' } });
+    source: { date: '23 August 1846', title: TITLE, url: ON_FS['web-page'], citation: OLD_CITATION, notes: 'Old notes' } });
   assert.equal(answer.ok, true, answer.error);
   assert.deepEqual(plain(answer.changed), ['date']);
   assert.equal(fs.saved.date, '23 August 1846');
@@ -458,7 +470,7 @@ test('editSource(): nothing different is cancelled, not saved', async () => {
   const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
   const fs = editDialog(page, { ...ON_FS, notes: 'Old notes\r\n' });  // FS's line ends don't count
   const answer = await page.step('editSource', { sourceId: 'TEST-S01',
-    source: { date: ON_FS.date, title: TITLE, url: ON_FS['web-page'], citation: 'Old citation', notes: 'Old notes' } });
+    source: { date: ON_FS.date, title: TITLE, url: ON_FS['web-page'], citation: OLD_CITATION, notes: 'Old notes' } });
   assert.equal(answer.ok, true);
   assert.deepEqual(plain(answer.changed), []);
   assert.equal(fs.saved, null);
@@ -491,7 +503,7 @@ test('editSource() with read: FS\'s fields, cancelled, nothing written', async (
   const answer = await page.step('editSource', { sourceId: 'TEST-S01', read: true,
     source: { title: TITLE, url: ON_FS['web-page'], citation: 'New citation', notes: 'New notes' } });
   assert.equal(answer.ok, true, answer.error);
-  assert.deepEqual(plain(answer.fields), { date: ON_FS.date, title: TITLE, url: ON_FS['web-page'], citation: 'Old citation', notes: 'Old notes\nline two' });
+  assert.deepEqual(plain(answer.fields), { date: ON_FS.date, title: TITLE, url: ON_FS['web-page'], citation: OLD_CITATION, notes: 'Old notes\nline two' });
   assert.equal(fs.saved, null);
   assert.equal(fs.cancelled, 1);
 });
@@ -763,7 +775,7 @@ test('editSource(): a source made from another person\'s entry of the record (th
 test('editSource(): without a web page on FS, the permanent ID in its citation counts', async () => {
   const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
   const fs = editDialog(page, { ...ON_FS, 'web-page': '',
-    citation: 'Digitalarkivet, Permanent ID pd99000000000001 (https://www.digitalarkivet.no/en/pd99000000000001 : accessed 7 November 2026); scanned image kb99000000000009' });
+    citation: 'Vågå parish; database, National Archives of Norway, Digitalarkivet, Permanent ID pd99000000000001 (https://www.digitalarkivet.no/en/pd99000000000001 : accessed 7 November 2026); scanned image kb99000000000009' });
   const answer = await page.step('editSource', { sourceId: 'TEST-S01',
     source: { title: TITLE, url: ON_FS['web-page'], citation: 'New citation' } });
   assert.equal(answer.ok, true, answer.error);
@@ -1804,4 +1816,72 @@ test('placeNames(): only on FS\'s Places page', async () => {
   const answer = await step('placeNames', { name: 'Fredrikstad' });
   assert.equal(answer.ok, false);
   assert.match(answer.error, /Places page/);
+});
+
+// --- The mark on the extension's sources: "Created by" / "Modified by Arkivet2FS" ---
+const MARKED = 'Old notes\n\nCreated by Arkivet2FS 1.9.0, 1 December 2026\nModified by Arkivet2FS 1.9.0, 5 December 2026';
+
+test('editSource(): an update keeps FS\'s "Created by" and gives the latest "Modified by"', async () => {
+  const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  const fs = editDialog(page, { ...ON_FS, citation: 'Old citation', notes: MARKED });  // known by its mark alone
+  const answer = await page.step('editSource', { sourceId: 'TEST-S01', stamp: STAMP,
+    source: { title: TITLE, url: ON_FS['web-page'], citation: 'New citation', notes: 'New notes' } });
+  assert.equal(answer.ok, true, answer.error);
+  assert.deepEqual(plain(answer.changed), ['citation', 'notes']);
+  assert.equal(fs.saved.notes, 'New notes\n\nCreated by Arkivet2FS 1.9.0, 1 December 2026\nModified by Arkivet2FS 1.9.0, 21 December 2026');
+});
+
+test('editSource(): another field changed: FS\'s notes kept, marked as modified', async () => {
+  const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  const fs = editDialog(page, { ...ON_FS, notes: MARKED });
+  const answer = await page.step('editSource', { sourceId: 'TEST-S01', stamp: STAMP,
+    source: { title: TITLE, url: ON_FS['web-page'], citation: 'New citation', notes: 'Old notes' } });
+  assert.deepEqual(plain(answer.changed), ['citation']);
+  assert.equal(fs.saved.notes, 'Old notes\n\nCreated by Arkivet2FS 1.9.0, 1 December 2026\nModified by Arkivet2FS 1.9.0, 21 December 2026');
+});
+
+test('editSource(): the mark alone differing is no change: cancelled, not saved', async () => {
+  const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  const fs = editDialog(page, { ...ON_FS, notes: MARKED });
+  const answer = await page.step('editSource', { sourceId: 'TEST-S01', stamp: STAMP,
+    source: { date: ON_FS.date, title: TITLE, url: ON_FS['web-page'], citation: OLD_CITATION, notes: 'Old notes' } });
+  assert.equal(answer.ok, true, answer.error);
+  assert.deepEqual(plain(answer.changed), []);
+  assert.equal(fs.saved, null);
+  assert.equal(fs.cancelled, 1);
+});
+
+test('editSource(): a source made before the mark is known by its citation or notes, and gets "Modified by" only', async () => {
+  const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  const fs = editDialog(page, ON_FS);  // the citation's form
+  const answer = await page.step('editSource', { sourceId: 'TEST-S01', stamp: STAMP,
+    source: { title: TITLE, url: ON_FS['web-page'], notes: 'New notes' } });
+  assert.equal(answer.ok, true, answer.error);
+  assert.equal(fs.saved.notes, 'New notes\n\nModified by Arkivet2FS 1.9.0, 21 December 2026');
+  // the notes' first line, the record's permanent ID, with a citation edited by hand
+  const page2 = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  const fs2 = editDialog(page2, { ...ON_FS, citation: 'Vågå parish register, baptisms 1846', notes: 'Permanent ID: pd99000000000001\nChild: Lars' });
+  const answer2 = await page2.step('editSource', { sourceId: 'TEST-S01', stamp: STAMP,
+    source: { title: TITLE, url: ON_FS['web-page'], citation: 'New citation' } });
+  assert.equal(answer2.ok, true, answer2.error);
+  assert.equal(fs2.saved.citation, 'New citation');
+});
+
+test('editSource(): a source of the record someone made by hand is left as it is, also when only read', async () => {
+  const hand = { ...ON_FS, citation: 'Vågå parish register 1842-1856, p. 12 (https://www.digitalarkivet.no/view/255/pd99000000000001)', notes: 'Found with Lars\'s baptism.' };
+  const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  const fs = editDialog(page, hand);
+  const answer = await page.step('editSource', { sourceId: 'TEST-S01', stamp: STAMP,
+    source: { title: TITLE, url: ON_FS['web-page'], citation: 'New citation', notes: 'New notes' } });
+  assert.equal(answer.ok, false);
+  assert.equal(answer.notOurs, true);
+  assert.match(answer.error, /wasn't made by Arkivet2FS; nothing was changed/);
+  assert.equal(fs.saved, null);
+  assert.equal(fs.cancelled, 1);
+  const page2 = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  const fs2 = editDialog(page2, hand);
+  const read = await page2.step('editSource', { sourceId: 'TEST-S01', read: true, source: { title: TITLE, url: ON_FS['web-page'] } });
+  assert.equal(read.notOurs, true);
+  assert.equal(read.fields, undefined);
+  assert.equal(fs2.cancelled, 1);
 });
