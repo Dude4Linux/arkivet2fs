@@ -1,6 +1,6 @@
 # Release plan: GitHub, signed packages, update checker, more browsers
 
-Status: **Phases 0–7 done** (Opera add-ons later); v1.8.9 (18 December 2026) is the
+Status: **Phases 0–7 done** (Opera add-ons later); v1.9.0 (21 December 2026) is the
 latest signed release, sent to the Chrome Web Store and Firefox AMO by `tools/release`
 (both stores list the extension since 1.8.1). The open items are in `TODO.md`.
 The steps (Phases 4–8, decided 7–9 November 2026) take the extension from one Chromium
@@ -21,7 +21,7 @@ No outreach before step 5. Safari is dropped (decision 8). Each phase ends with 
 test and a tagged release (or a test tag), so the next phase starts from something
 that works.
 
-## Where we are (1.8.9)
+## Where we are (1.9.0)
 
 - One MV3 extension at the repo root for Chromium and Firefox 140+: Chrome, Brave and
   Opera load the folder unpacked, Firefox and LibreWolf as a temporary add-on, from a
