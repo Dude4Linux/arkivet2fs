@@ -678,10 +678,12 @@ test('checkOnFamilySearch(): the SourceBox\'s source of this title made from the
   win.fillSource(a);
   await win.checkOnFamilySearch();
   const $ = (id) => win.document.getElementById(id);
-  assert.deepEqual(plain(asked.map(([name]) => name)), ['findSource', 'attachedTo', 'editSource', 'findSource', 'attachedTo', 'editSource']);
+  // FS's fields, read with the check, are the source's: no second check
+  assert.deepEqual(plain(asked.map(([name]) => name)), ['findSource', 'attachedTo', 'editSource']);
   assert.equal(state.transcription.record.permanentId, 'pd99000000000429');
   assert.equal(state.fsCheck.sources[0].id, 'TEST-S01');
-  assert.ok(state.fsCheck.sources[0].fields);
+  assert.equal(state.fsCheck.sources[0].otherRecord, undefined);
+  assert.deepEqual(plain(state.fsCheck.sources[0].fields), plain(fsFields[0]));
   assert.equal($('transcription').hidden, false);
   assert.match($('fs-fields').textContent, /made from the entry in the book's other transcription/);
   assert.equal(win.withFsChoices(win.reviewedSource('f'), 0).url, b.url);

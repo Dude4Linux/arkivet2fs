@@ -518,6 +518,11 @@ function principalGiven(record) {
   return '';
 }
 
+// Two hits or records of one DA source (one book, or its two transcriptions)
+function sameBook(a, b) {
+  return !!a && !!b && !!a.sourceUrl && a.sourceUrl === b.sourceUrl;
+}
+
 // Two records read of one entry: each person both name (by role) has the same first
 // given name in both, the principal among them
 function sameEntry(a, b) {
@@ -552,7 +557,7 @@ function pairParallel(hits) {
       // of one source only when both were read and name the same people (not two
       // children of one name baptized that day)
       const fits = others.filter((b) => {
-        if (b.sourceUrl === a.sourceUrl) return !!a.record && !!b.record && sameEntry(a.record, b.record);
+        if (sameBook(a, b)) return !!a.record && !!b.record && sameEntry(a.record, b.record);
         const other = principalGiven(b.record);
         return given && other ? sameGiven(given, other) : inSource(a.sourceUrl) === 1 && inSource(b.sourceUrl) === 1;
       });

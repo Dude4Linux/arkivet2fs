@@ -2554,11 +2554,12 @@ function compareRecords(a, b) {
 // where it differs: "Mother: Astri Larsdtr. (here: Astri Larsdatter)"
 function parallelNote(other, book, rows, theirs) {
   const place = bookPlace(book);
-  return entryNote('--- Also recorded in ---',
+  return entryNote(RECORDED,
     bookName(book, other) + (place ? ' (' + place + ')' : '') + (other.permanentId ? ', Permanent ID ' + other.permanentId : '') + ', ' + other.url, rows, theirs);
 }
 
 // The notes' section on the entry in the book's other transcription, the same way
+const RECORDED = '--- Also recorded in ---';
 const TRANSCRIBED = '--- Also transcribed as ---';
 function transcriptionNote(other, rows, theirs) {
   return entryNote(TRANSCRIBED, (other.permanentId ? 'Permanent ID ' + other.permanentId + ', ' : '') + other.url, rows, theirs);
@@ -2597,9 +2598,6 @@ function counterpart(person) {
 // differ. Found by the search (a hit's `also` of the same source, pairParallel()) or by
 // the SourceBox check (transcribedAgain()).
 
-// Two records of one DA source (one book's transcriptions)
-const sameBook = (a, b) => !!a && !!b && !!a.sourceUrl && a.sourceUrl === b.sourceUrl;
-
 // The other transcription's entry: in `state.transcription` ({record, rows}), in the
 // notes ("--- Also transcribed as ---") and side by side under the source
 function fillTranscription(other) {
@@ -2621,7 +2619,10 @@ async function transcribedAgain(found) {
   if (!fields || state.parallel || state.transcription || !record || !record.sourceTitle) return false;
   if (!String(fields.citation || '').includes('"' + record.sourceTitle + ',"') || !onDigitalArkivet(fields.url)) return false;
   try {
+    const tried = state.transcriptionTried = state.transcriptionTried || new Set();
+    if (tried.has(fields.url)) return false;
     const other = await loadFromDA(fields.url);
+    tried.add(fields.url);
     if (!sameBook(record, other.record) || other.record.date !== record.date || !sameEntry(record, other.record)) return false;
     fillTranscription(other);
     return true;
@@ -2636,7 +2637,7 @@ async function transcribedAgain(found) {
 function ofOtherTranscription(fields) {
   if (!state.transcription || !fields) return false;
   const text = (fields.url || '') + '\n' + (fields.citation || '');
-  const named = (record) => [record.primaryPersonId, ...(record.people || []).map((p) => p.id)].some((id) => id && text.includes(id));
+  const named = (record) => recordPersonIds(record).some((id) => text.includes(id));
   return named(state.transcription.record) && !named(state.record);
 }
 
@@ -3288,18 +3289,15 @@ async function hiddenTab() {
 // 1: the other church book's): a source made from another person's entry of it, such
 // as the bride's of a marriage, is of the same record
 function sameRecordIds(i) {
-  const ids = new Set();
-  const add = (id) => { if (DA_ID.test(id || '')) ids.add(id); };
-  if (i) {
-    for (const p of (state.parallel && state.parallel.record && state.parallel.record.people) || []) add(p.id);
-  } else {
-    // the entry's in the book's other transcription, too: one source of both
-    for (const record of [state.record, state.transcription && state.transcription.record]) {
-      add(record && record.primaryPersonId);
-      for (const p of (record && record.people) || []) add(p.id);
-    }
-  }
-  return [...ids];
+  // the entry's in the book's other transcription, too: one source of both
+  const records = i ? [state.parallel && state.parallel.record] : [state.record, state.transcription && state.transcription.record];
+  return [...new Set(records.flatMap(recordPersonIds))];
+}
+
+// A record's DA person IDs: the page's and its people's
+function recordPersonIds(record) {
+  if (!record) return [];
+  return [record.primaryPersonId, ...(record.people || []).map((p) => p.id)].filter((id) => DA_ID.test(id || ''));
 }
 
 // The mark's version and day for the notes of a source created or updated, "1.9.0,
@@ -3472,10 +3470,13 @@ async function checkOnFamilySearch() {
   }
   if (generation !== state.checkGeneration) return;
   state.fsCheck = result;
-  // the source of another record: this entry in the book's other transcription?
-  if (await transcribedAgain(result.sources && result.sources[0])) {
-    if (generation === state.checkGeneration) return checkOnFamilySearch();
-    return;
+  // the source of another record: this entry in the book's other transcription? Then
+  // FS's fields, read already, are the source's
+  const first = result.sources && result.sources[0];
+  if (await transcribedAgain(first)) {
+    if (generation !== state.checkGeneration) return;
+    const { otherRecord, otherFields, ...rest } = first;
+    result.sources[0] = { ...rest, fields: otherFields };
   }
   showFsCheck();
 }
@@ -3662,11 +3663,10 @@ const DA_ID = /^[a-z]{2}\d{14,}$/;
 function doneIds() {
   const ids = new Set();
   const add = (id) => { if (DA_ID.test(id || '')) ids.add(id); };
-  add(state.record && state.record.primaryPersonId);
   for (const p of state.people || []) add(p.id);
-  for (const p of (state.record && state.record.people) || []) add(p.id);
-  for (const p of (state.parallel && state.parallel.record && state.parallel.record.people) || []) add(p.id);
-  for (const p of (state.transcription && state.transcription.record && state.transcription.record.people) || []) add(p.id);
+  for (const record of [state.record, state.parallel && state.parallel.record, state.transcription && state.transcription.record]) {
+    for (const id of recordPersonIds(record)) add(id);
+  }
   const params = new URLSearchParams(location.search);
   for (const name of ['rec', 'also']) add(((params.get(name) || '').match(/([a-z]{2}\d{14,})(?:[/?#]|$)/) || [])[1]);
   return [...ids];
