@@ -7,10 +7,14 @@
 //       exit 0: the store has this version (in review or live; Chrome: or a newer one),
 //       1: it hasn't, 3: the store isn't set up, 2: an error
 //   node tools/stores.mjs upload <chrome|firefox> <arkivet2fs-X.Y.Z.zip> vX.Y.Z
+//   node tools/stores.mjs screenshots firefox vX.Y.Z
 //
 // Chrome: the package is uploaded and submitted for review, and goes live once approved.
 // Firefox: uploaded to the listed channel, and the version made with the release notes
-// (HEAD's CHANGELOG.md); it goes live once reviewed.
+// (HEAD's CHANGELOG.md); it goes live once reviewed. screenshots replaces the add-on's
+// screenshots on AMO with the tag's store/screenshots/, captioned in English and Bokmål
+// from its store/listing.md; the Chrome Web Store's API has no way to change the
+// listing, so its screenshots are replaced by hand on its dashboard.
 //
 // The keys are in ~/.config/arkivet2fs/stores.json (another file: ARKIVET2FS_STORES),
 // which only you may read (chmod 600), as may the service account's key:
@@ -272,21 +276,63 @@ export async function firefoxUpload(f, zip, version, notes, deps) {
   return v.file?.status || 'unreviewed';
 }
 
+// The store screenshots in store/listing.md's "Screenshot captions", in order:
+// [{file, caption: {'en-US', 'nb-NO'}}]
+export function screenshotCaptions(markdown) {
+  const section = markdown.split(/^## Screenshot captions$/m)[1]?.split(/^## /m)[0] || '';
+  const shot = /^\*\*\d+\. `([^`/]+\.png)`\*\*, English:\s*```text\n([\s\S]*?)\n```\s*Norwegian:\s*```text\n([\s\S]*?)\n```/gm;
+  return [...section.matchAll(shot)].map((m) => ({ file: m[1], caption: { 'en-US': m[2].trim(), 'nb-NO': m[3].trim() } }));
+}
+
+// Replaces the add-on's screenshots on AMO (one set for every language) with these
+// [{file, image, caption}], in order: the new ones are added and captioned first, then
+// the old ones deleted, so a failure leaves the old ones (run it again: it starts over
+// from what AMO has). Gives the number of old ones deleted.
+export async function firefoxScreenshots(f, shots, deps) {
+  const addon = await answer(await deps.fetch(`${amoAddon(f)}/`, { headers: amoAuth(f, deps) }), 'Firefox Add-ons add-on');
+  const old = (addon.previews || []).map((p) => p.id);
+  for (const [i, shot] of shots.entries()) {
+    deps.log(`Uploading ${shot.file} to ${STORE_NAMES.firefox}…`);
+    const form = new FormData(); // an image goes as form data, a caption (an object) can't
+    form.append('image', new Blob([shot.image], { type: 'image/png' }), shot.file);
+    const p = await answer(await deps.fetch(`${amoAddon(f)}/previews/`, { method: 'POST', headers: amoAuth(f, deps), body: form }), `Firefox Add-ons screenshot ${shot.file}`);
+    if (!p.id) throw new Error(`Firefox Add-ons screenshot ${shot.file}: no ID in the answer`);
+    await answer(await deps.fetch(`${amoAddon(f)}/previews/${p.id}/`, {
+      method: 'PATCH', headers: { ...amoAuth(f, deps), 'Content-Type': 'application/json' }, body: JSON.stringify({ caption: shot.caption, position: i + 1 }),
+    }), `Firefox Add-ons caption of ${shot.file}`);
+  }
+  for (const id of old) {
+    await answer(await deps.fetch(`${amoAddon(f)}/previews/${id}/`, { method: 'DELETE', headers: amoAuth(f, deps) }), 'Firefox Add-ons old screenshot');
+  }
+  return old.length;
+}
+
 // ---- the command
 
-const USAGE = 'usage: node tools/stores.mjs has <chrome|firefox> vX.Y.Z | upload <chrome|firefox> <zip> vX.Y.Z';
+const USAGE = 'usage: node tools/stores.mjs has <chrome|firefox> vX.Y.Z | upload <chrome|firefox> <zip> vX.Y.Z | screenshots firefox vX.Y.Z';
 
 export async function main(argv, deps) {
   const [command, store, ...rest] = argv;
-  if (!['has', 'upload'].includes(command) || !Object.hasOwn(STORE_NAMES, store)) throw new Error(USAGE);
+  if (!['has', 'upload', 'screenshots'].includes(command) || !Object.hasOwn(STORE_NAMES, store)) throw new Error(USAGE);
   const tag = rest[rest.length - 1];
-  if (!/^v\d+\.\d+\.\d+$/.test(tag || '') || rest.length !== (command === 'has' ? 1 : 2)) throw new Error(USAGE);
+  if (!/^v\d+\.\d+\.\d+$/.test(tag || '') || rest.length !== (command === 'upload' ? 2 : 1)) throw new Error(USAGE);
+  if (command === 'screenshots' && store === 'chrome') {
+    throw new Error(`${STORE_NAMES.chrome}'s API can't change the listing; replace the screenshots on its dashboard (store/listing.md, "Screenshot captions")`);
+  }
   const version = tag.slice(1);
   const file = configPath(deps.env);
   const c = storeConfig(file, store);
   if (!c) {
     deps.log(`${STORE_NAMES[store]} isn't set up in ${file}.`);
     return 3;
+  }
+  if (command === 'screenshots') {
+    const shots = screenshotCaptions(deps.file(tag, 'store/listing.md').toString('utf8'));
+    if (!shots.length) throw new Error(`no screenshots in ${tag}'s store/listing.md ("Screenshot captions")`);
+    for (const shot of shots) shot.image = deps.file(tag, `store/screenshots/${shot.file}`);
+    const old = await firefoxScreenshots(c, shots, deps);
+    deps.log(`${STORE_NAMES.firefox} has ${tag}'s ${shots.length} screenshots, with their captions in English and Bokmål${old ? ` (the ${old} old ones deleted)` : ''}.`);
+    return 0;
   }
   if (command === 'has') {
     const { has, text } = await (store === 'chrome' ? chromeHas : firefoxHas)(c, version, deps);
@@ -317,6 +363,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     log: (text) => console.log(text),
     notes: (version) => changelogSection(execFileSync('git', ['show', 'HEAD:CHANGELOG.md'], { cwd: ROOT }).toString('utf8'), version),
+    file: (ref, name) => execFileSync('git', ['show', `${ref}:${name}`], { cwd: ROOT, maxBuffer: 64 << 20 }),
   };
   main(process.argv.slice(2), deps).then((code) => { process.exitCode = code; },
     (e) => { console.error('stores: ' + e.message); process.exitCode = 2; });

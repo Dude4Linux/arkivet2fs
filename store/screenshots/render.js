@@ -2,7 +2,8 @@
 // made-up TEST- persons, and writes it as a static page for a screenshot:
 //   node store/screenshots/render.js search|linker OUT.html [SCROLL] [LANG]
 // SCROLL moves the page up by that many pixels; LANG is the UI language (en, nb, nn).
-// make.sh runs it for each shot.
+// make.sh runs it for each shot. The header has no version (addVersionLink() isn't run),
+// so the stores' screenshots need replacing only when the pages look different.
 const path = require('path');
 const fs = require('fs');
 const ROOT = path.resolve(__dirname, '../..');
@@ -14,9 +15,10 @@ const shown = (w, text) => w.t(text).split('{')[0];
 const area = { get: async () => ({}), set: async () => {}, remove: async () => {} };
 const runtime = { getManifest: () => JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')), getURL: (p) => p, id: 'x' };
 
-// The form's values as attributes, scripts out, the files found from the repository
+// The form's values as attributes, scripts out, the files found from the repository; no
+// version in the header, so the shots stay right from one release to the next
 function write(doc) {
-  doc.querySelectorAll('script').forEach((s) => s.remove());
+  doc.querySelectorAll('script, .version-link').forEach((s) => s.remove());
   doc.querySelectorAll('input').forEach((i) => {
     if (i.type === 'checkbox' || i.type === 'radio') i.toggleAttribute('checked', i.checked);
     else i.setAttribute('value', i.value);
@@ -91,7 +93,6 @@ async function linker() {
   const topbar = doc.querySelector('.topbar');
   w.localizePage();
   topbar.append(w.languageMenu());
-  w.addVersionLink(topbar);
   w.reportButton(topbar, () => '');
   const state = value(w, 'state');
   const record = w.extractRecord(fixtureDoc(w, 'da/baptism-1846.html'), fixtureUrl('da/baptism-1846.html'));

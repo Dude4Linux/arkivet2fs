@@ -8,7 +8,8 @@
 #   3. Publish, when you say so; then check the published files as a user gets them.
 #   4. The stores: send the checked package to the Chrome Web Store and to Firefox
 #      Add-ons, asking for each (node tools/stores.mjs; its keys are in
-#      ~/.config/arkivet2fs/stores.json, and a store not set up there is left out).
+#      ~/.config/arkivet2fs/stores.json, and a store not set up there is left out),
+#      then the screenshots on Firefox Add-ons (the Chrome Web Store's by hand).
 #
 # Run it in a terminal, in the clone:
 #
@@ -17,7 +18,8 @@
 #
 # The tag defaults to v + manifest.json's version. A step that's done is skipped. On a
 # published release only the check is run, which anyone can do (with curl when gh isn't
-# signed in), then step 4 for a store that hasn't this version yet. --keep DIR copies
+# signed in), then step 4: the package for a store that hasn't this version yet, and
+# Firefox's screenshots when you say so. --keep DIR copies
 # the checked packages and their signatures to DIR. The key defaults to
 # keys/release.pub of this clone; its fingerprint is in the README. Needs OpenSSL 3, and
 # curl or gh; signing, publishing and the stores need Node, the first two gh signed in.
@@ -119,8 +121,9 @@ keep_packages() {
 }
 
 # 4. The stores: the package just checked as published, to each store set up in
-# stores.json that hasn't this version, when you say so. With "quiet" (the check of a
-# published release) nothing is said when no store is set up.
+# stores.json that hasn't this version, when you say so; then, with the version there,
+# the tag's screenshots on Firefox Add-ons, when you say so. With "quiet" (the check of
+# a published release) nothing is said when no store is set up.
 stores() {
   [ -t 0 ] && command -v node >/dev/null || return 0
   config=${ARKIVET2FS_STORES:-$HOME/.config/arkivet2fs/stores.json}
@@ -137,16 +140,25 @@ stores() {
     rc=0
     node "$root/tools/stores.mjs" has "$store" "$tag" || rc=$?
     case $rc in
-      0) continue ;;
-      1) ;;
+      0) ;;
+      1)
+        if ! ask "Send $tag to $name for review now?"; then
+          echo "Not sent to $name."
+          continue
+        fi
+        if ! node "$root/tools/stores.mjs" upload "$store" "$pkg" "$tag"; then
+          echo "Sending $tag to $name failed (above); run this again to retry, or upload $(basename "$pkg") by hand."
+          continue
+        fi ;;
       3) continue ;;
       *) echo "Couldn't ask $name which version it has; skipping it (run this again to retry)."; continue ;;
     esac
-    if ask "Send $tag to $name for review now?"; then
-      node "$root/tools/stores.mjs" upload "$store" "$pkg" "$tag" ||
-        echo "Sending $tag to $name failed (above); run this again to retry, or upload $(basename "$pkg") by hand."
-    else
-      echo "Not sent to $name."
+    # The screenshots: Firefox's API replaces them, the Chrome Web Store's has no way to
+    if [ "$store" = chrome ]; then
+      echo "(Its screenshots are replaced by hand on its dashboard: store/listing.md, \"Screenshot captions\".)"
+    elif ask "Replace the screenshots on $name with $tag's?"; then
+      node "$root/tools/stores.mjs" screenshots "$store" "$tag" ||
+        echo "Replacing the screenshots on $name failed (above); run this again to retry."
     fi
   done
 }

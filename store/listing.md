@@ -124,9 +124,11 @@ Kildekode (GPL-3.0-or-later): https://github.com/Dude4Linux/arkivet2fs
 The four screenshots are in `screenshots/` (1280×800, the pages in English), and the
 same four in Bokmål in `screenshots/nb/`. Upload them in this order.
 
-- **AMO:** one set for every language, so upload the English set. It asks for a
-  **caption** under each one: the English captions below, then, with the page switched
-  to Norwegian Bokmål, the Norwegian ones.
+- **AMO:** one set for every language, the English set. `sh tools/release` offers to
+  replace them with the release's, captioned from this section (keep its form: the
+  file, the English block, the Norwegian block). By hand: a **caption** under each one,
+  the English captions below, then, with the page switched to Norwegian Bokmål, the
+  Norwegian ones.
 - **Chrome Web Store:** each language can have its own screenshots. Upload the English
   set under the default (Global) language and the Bokmål set under Norwegian. No
   captions.

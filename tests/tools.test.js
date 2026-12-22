@@ -187,7 +187,7 @@ function fakeStore(handlers) {
     const handler = handlers[key];
     if (!handler) return new Response(JSON.stringify({ error: { message: 'no such fake: ' + key } }), { status: 404 });
     const [status, body] = await handler(opts, calls.filter((c) => c.key === key).length);
-    return new Response(body === undefined ? '' : JSON.stringify(body), { status });
+    return new Response(body === undefined ? null : JSON.stringify(body), { status });
   };
   return { fetch, calls };
 }
@@ -326,6 +326,54 @@ test('stores.mjs: Firefox: uploads to the listed channel, waits for the validati
   await assert.rejects(has(401, { detail: 'Incorrect authentication credentials.' }), /HTTP 401 \(Incorrect authentication credentials\.\)/);
 });
 
+test('stores.mjs: Firefox\'s screenshots: the listing\'s four with their captions, the new ones added before the old ones go', async () => {
+  const st = await stores;
+  const listing = fs.readFileSync(path.join(ROOT, 'store', 'listing.md'), 'utf8');
+  const shots = st.screenshotCaptions(listing);
+  assert.deepEqual(shots.map((s) => s.file), ['1-search.png', '2-source.png', '3-people.png', '4-changes.png']);
+  for (const s of shots) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'store', 'screenshots', s.file)), s.file);
+    assert.match(s.caption['en-US'], /^[A-Z].{20,}\.$/, 'one English sentence, no fence');
+    assert.match(s.caption['nb-NO'], /^[A-ZÆØÅ].{20,}\.$/);
+    assert.notEqual(s.caption['en-US'], s.caption['nb-NO']);
+  }
+  assert.match(shots[0].caption['en-US'], /^The search page/);
+  assert.match(shots[0].caption['nb-NO'], /^Søkesiden/);
+  assert.deepEqual(st.screenshotCaptions('# Listing\n\nNo captions here.\n'), []);
+
+  const f = { issuer: 'user:1:2', secret: 's3cret', addon: 'arkivet2fs@dude4linux' };
+  const addon = 'https://addons.mozilla.org/api/v5/addons/addon/arkivet2fs%40dude4linux';
+  const two = [
+    { file: 'a.png', image: Buffer.from('png a'), caption: { 'en-US': 'A.', 'nb-NO': 'A nb.' } },
+    { file: 'b.png', image: Buffer.from('png b'), caption: { 'en-US': 'B.', 'nb-NO': 'B nb.' } },
+  ];
+  const handlers = (failOn) => ({
+    [`GET ${addon}/`]: () => [200, { guid: f.addon, previews: [{ id: 11, position: 1 }, { id: 12, position: 2 }] }],
+    [`POST ${addon}/previews/`]: async (opts, n) => {
+      const image = opts.body.get('image');
+      assert.equal(image.name, two[n - 1].file);
+      assert.ok(Buffer.from(await image.arrayBuffer()).equals(two[n - 1].image));
+      return n === failOn ? [400, { image: ['Bad image.'] }] : [201, { id: 20 + n }];
+    },
+    [`PATCH ${addon}/previews/21/`]: (opts) => [200, { id: 21, ...JSON.parse(opts.body) }],
+    [`PATCH ${addon}/previews/22/`]: (opts) => [200, { id: 22, ...JSON.parse(opts.body) }],
+    [`DELETE ${addon}/previews/11/`]: () => [204],
+    [`DELETE ${addon}/previews/12/`]: () => [204],
+  });
+  const store = fakeStore(handlers());
+  assert.equal(await st.firefoxScreenshots(f, two, storeDeps(store.fetch)), 2);
+  assert.deepEqual(store.calls.map((c) => c.key.replace(addon, '')), [
+    'GET /', 'POST /previews/', 'PATCH /previews/21/', 'POST /previews/', 'PATCH /previews/22/', 'DELETE /previews/11/', 'DELETE /previews/12/']);
+  assert.deepEqual(JSON.parse(store.calls[2].opts.body), { caption: { 'en-US': 'A.', 'nb-NO': 'A nb.' }, position: 1 });
+  assert.deepEqual(JSON.parse(store.calls[4].opts.body), { caption: { 'en-US': 'B.', 'nb-NO': 'B nb.' }, position: 2 });
+  assert.equal(store.calls[2].opts.headers['Content-Type'], 'application/json', 'the caption as JSON, an object not being form data');
+  for (const call of store.calls) assert.match(call.opts.headers.Authorization, /^JWT /);
+
+  const failing = fakeStore(handlers(2));
+  await assert.rejects(st.firefoxScreenshots(f, two, storeDeps(failing.fetch)), /screenshot b\.png: HTTP 400/);
+  assert.ok(!failing.calls.some((c) => c.key.startsWith('DELETE')), 'the old screenshots kept when a new one fails');
+});
+
 test('stores.mjs: the command sends only the package of the tag\'s version; notes without Markdown', async (t) => {
   if (process.platform === 'win32') return t.skip('no file modes');
   const [b, , st] = await Promise.all([...(await tools), stores]);
@@ -357,6 +405,27 @@ test('stores.mjs: the command sends only the package of the tag\'s version; note
   await assert.rejects(st.main(['upload', 'firefox', zipFile, 'v1.8.3'], deps), /is version 1\.8\.2, not 1\.8\.3/);
   await assert.rejects(st.main(['upload', 'opera', zipFile, 'v1.8.2'], deps), /usage/);
   await assert.rejects(st.main(['has', 'firefox', '1.8.2'], deps), /usage/);
+  await assert.rejects(st.main(['screenshots', 'chrome', 'v1.8.2'], deps), /can't change the listing; replace the screenshots on its dashboard/);
+  await assert.rejects(st.main(['screenshots', 'firefox', zipFile, 'v1.8.2'], deps), /usage/);
+  // The tag's listing and screenshots (git show), uploaded to AMO
+  const read = [];
+  const file = (ref, name) => {
+    read.push(ref + ':' + name);
+    return name === 'store/listing.md' ? fs.readFileSync(path.join(ROOT, name)) : Buffer.from('png ' + name);
+  };
+  const addon = 'https://addons.mozilla.org/api/v5/addons/addon/a%40b';
+  const amo = fakeStore({
+    [`GET ${addon}/`]: () => [200, { previews: [{ id: 1 }] }],
+    [`POST ${addon}/previews/`]: (opts, n) => [201, { id: 100 + n }],
+    ...Object.fromEntries([101, 102, 103, 104].map((id) => [`PATCH ${addon}/previews/${id}/`, () => [200, { id }]])),
+    [`DELETE ${addon}/previews/1/`]: () => [204],
+  });
+  log.length = 0;
+  assert.equal(await st.main(['screenshots', 'firefox', 'v1.8.2'], { ...deps, fetch: amo.fetch, file }), 0);
+  assert.deepEqual(read, ['v1.8.2:store/listing.md', ...['1-search', '2-source', '3-people', '4-changes'].map((n) => `v1.8.2:store/screenshots/${n}.png`)]);
+  assert.equal(amo.calls.length, 10);
+  assert.match(log.at(-1), /Firefox Add-ons has v1\.8\.2's 4 screenshots, with their captions in English and Bokmål \(the 1 old ones deleted\)/);
+  await assert.rejects(st.main(['screenshots', 'firefox', 'v1.8.2'], { ...deps, file: () => Buffer.from('# No captions') }), /no screenshots in v1\.8\.2's store\/listing\.md/);
   fs.rmSync(dir, { recursive: true });
 });
 

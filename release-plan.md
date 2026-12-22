@@ -507,7 +507,11 @@ After publishing, `sh tools/release` offers to send the package to each store se
 in `~/.config/arkivet2fs/stores.json` (mode 600) that hasn't the version yet; on a
 release published before, running it again offers the same. Chrome: uploaded and
 submitted, live once approved. Firefox: uploaded to the listed channel and the
-version made with the CHANGELOG's notes, live once reviewed. A store left out of
+version made with the CHANGELOG's notes, live once reviewed. With the version on
+Firefox Add-ons, it offers to replace the add-on's screenshots with the tag's
+`store/screenshots/`, captioned from `store/listing.md` in English and Bokmål
+(`stores.mjs screenshots firefox vX.Y.Z`). The Chrome Web Store API can't change a
+listing, so its screenshots are replaced by hand on the dashboard. A store left out of
 stores.json isn't offered. To set them up (once):
 
 - **Chrome Web Store** (a service account):
