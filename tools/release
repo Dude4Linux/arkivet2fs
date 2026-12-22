@@ -9,7 +9,8 @@
 #   4. The stores: send the checked package to the Chrome Web Store and to Firefox
 #      Add-ons, asking for each (node tools/stores.mjs; its keys are in
 #      ~/.config/arkivet2fs/stores.json, and a store not set up there is left out),
-#      then the screenshots on Firefox Add-ons (the Chrome Web Store's by hand).
+#      then the screenshots on Firefox Add-ons (the Chrome Web Store's by
+#      hand: a reminder with the steps at each X.Y.0).
 #
 # Run it in a terminal, in the clone:
 #
@@ -120,6 +121,24 @@ keep_packages() {
   echo "Kept in $keep: $(echo "$packages" | tr '\n' ' ')"
 }
 
+# How to replace the Chrome Web Store's screenshots, which its API can't
+chrome_screenshots() {
+  cat <<EOF
+
+REMINDER: $tag needs new screenshots on the Chrome Web Store, uploaded by hand:
+  1. Wait until $tag is approved (a listing change is a submission of its own).
+  2. Open https://chrome.google.com/webstore/devconsole, pick the extension, and go to
+     Store listing.
+  3. Under Screenshots, with the default language (English), delete the old ones and
+     upload these, in order:
+$(for n in 1-search 2-source 3-people 4-changes; do echo "       $root/store/screenshots/$n.png"; done)
+  4. Switch the listing's language to Norwegian and do the same with:
+$(for n in 1-search 2-source 3-people 4-changes; do echo "       $root/store/screenshots/nb/$n.png"; done)
+  5. Save draft, then Submit for review.
+
+EOF
+}
+
 # 4. The stores: the package just checked as published, to each store set up in
 # stores.json that hasn't this version, when you say so; then, with the version there,
 # the tag's screenshots on Firefox Add-ons, when you say so. With "quiet" (the check of
@@ -153,9 +172,10 @@ stores() {
       3) continue ;;
       *) echo "Couldn't ask $name which version it has; skipping it (run this again to retry)."; continue ;;
     esac
-    # The screenshots: Firefox's API replaces them, the Chrome Web Store's has no way to
+    # The screenshots: Firefox's API replaces them, the Chrome Web Store's has no way to,
+    # so a reminder at each X.Y.0 (and X.0.0)
     if [ "$store" = chrome ]; then
-      echo "(Its screenshots are replaced by hand on its dashboard: store/listing.md, \"Screenshot captions\".)"
+      case $tag in *.0) chrome_screenshots ;; esac
     elif ask "Replace the screenshots on $name with $tag's?"; then
       node "$root/tools/stores.mjs" screenshots "$store" "$tag" ||
         echo "Replacing the screenshots on $name failed (above); run this again to retry."

@@ -511,7 +511,8 @@ version made with the CHANGELOG's notes, live once reviewed. With the version on
 Firefox Add-ons, it offers to replace the add-on's screenshots with the tag's
 `store/screenshots/`, captioned from `store/listing.md` in English and Bokmål
 (`stores.mjs screenshots firefox vX.Y.Z`). The Chrome Web Store API can't change a
-listing, so its screenshots are replaced by hand on the dashboard. A store left out of
+listing, so its screenshots are replaced by hand on the dashboard; at each X.Y.0 the
+script shows a reminder with the steps. A store left out of
 stores.json isn't offered. To set them up (once):
 
 - **Chrome Web Store** (a service account):
