@@ -303,11 +303,13 @@ Below the source, each person in the record has a row:
   suggestions: the father's patronymic (Ole Olsen), or the name of the tree person
   you pair the child with. Click one to use it.
 - **Tree person.** Choose who in the tree the record is about: the FS person, or
-  their father, mother, spouses or children, or another person by FS ID. The linker
+  their father, mother, brothers, sisters, spouses or children, or another person by FS
+  ID. The linker
   suggests pairs: the FS person for the hit, and relatives whose given names match,
   with children also matched by birth year. A relative with another name in the
   record is mentioned, not chosen, so a second wife or a namesake isn't attached by
-  mistake.
+  mistake. When a brother or sister with a similar name fits as well, or FamilySearch
+  has the person born more than 8 years from the record's year, you're asked to choose.
 - **The record beside the tree.** Under the name and the tree person, a table puts
   what the record says of the person (name, sex, birth, the record's event, residence,
   occupation) beside what FamilySearch has of the tree person, fact by fact, as FS's
@@ -353,7 +355,9 @@ Below the source, each person in the record has a row:
   before whose links were removed is put back in the family) and pairs the row with
   them; **Create person** creates the person on FamilySearch as that relative,
   pairs the row with them and closes the tab. Nothing is saved before you click one of
-  them; **Cancel** closes the form and FamilySearch's dialog. A christening or burial,
+  them; **Cancel** closes the form and FamilySearch's dialog. The relationship follows
+  the pairings on the page: if you change one, you search again; if you change it after
+  the person was linked, a warning says what to correct on FamilySearch. A christening or burial,
   which FamilySearch's form doesn't take, is listed in the form for you to add on the
   new person's page; the source's tags can add them too.
 - **Tags** (Name, Sex, Birth, Christening, Death, Burial, Residence) and the

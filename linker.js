@@ -108,7 +108,10 @@ function findSelf(people, fs, trusted) {
 // What the record says against the FS person being the record person opened: buried
 // before this record (a father a year before his child's baptism), or, as a baptism's
 // child, christened more than a year from it or born years from it, a child named
-// after a brother who died ("was buried 6 March 1753"); '' when nothing does
+// after a brother who died ("was buried 6 March 1753"), or anyone else born more than
+// FAR_BIRTH years from the record's age or birth year; '' when nothing does
+// (ages in the church books are often a few years off, seldom this many)
+const FAR_BIRTH = 8;
 function selfContradicted(record, person, fs) {
   if (!record || !person || !fs) return '';
   const at = String(record.recordDate || '').match(/^(\d{4})(?:-(\d\d)-(\d\d))?/);
@@ -130,6 +133,12 @@ function selfContradicted(record, person, fs) {
     if (chr && chr.date && day && dayOf(chr.date) && Math.abs(dayOf(chr.date) - day) > 366 * 86400000) return t('was christened {date}', { date: chr.text });
     const born = fact('birth');
     if (born && born.date && born.date.year && Math.abs(born.date.year - year) > 2) return t('was born {date}', { date: born.text });
+  } else {
+    const here = birthYearOf(person, record);
+    const born = fact(fs.birth && fs.birth.date ? 'birth' : 'christening');
+    if (here && born && born.date && born.date.year && Math.abs(born.date.year - here) > FAR_BIRTH) {
+      return t('was born {date}, the person in the record about {year}', { date: born.text, year: here });
+    }
   }
   return '';
 }
@@ -154,6 +163,61 @@ function namesakeSelf(record, people, self, fs, chosen = {}) {
   return fits.length === 1 ? fits[0] : null;
 }
 
+// The FS person's brothers and sisters, from the parents' FS pages when read (`trees`)
+function siblingsOf(fs, trees) {
+  const out = [];
+  for (const parent of fs ? [fs.father, fs.mother] : []) {
+    const tree = parent && parent.pid && (trees || {})[parent.pid];
+    for (const f of (tree && tree.families) || []) {
+      for (const c of f.children || []) if (c.pid && c.pid !== fs.pid && !out.some((o) => o.pid === c.pid)) out.push(c);
+    }
+  }
+  return out;
+}
+
+// The FS person's brothers (or sisters) the record person `self` could be about as well:
+// the same sex, a similar given name, alive and of age for the role, and a birth year as
+// near the record's as the FS person's (a year's leeway for an age). Without a birth year
+// in the record, the names tell. None when the record names the FS person's own spouse,
+// a child of theirs of that age, or, in a burial, only they died that year. `relatives`:
+// relativesInRecord()'s of `self`
+function siblingsLike(record, self, fs, trees, relatives) {
+  const siblings = siblingsOf(fs, trees);
+  if (!siblings.length) return [];
+  const given = (tree) => splitName(stripNameVariants(tree.name)).given;
+  const fit = (tree) => givenFit(self, given(tree)) || (givenNameFit(self, tree) ? 1 : 0);
+  const families = fs.families || [];
+  if (families.some((f) => f.spouse && relatives.spouse.some((p) => hasGivenName(p, given(f.spouse))))) return [];
+  if (families.some((f) => (f.children || []).some((c) => relatives.child.some((p) => {
+    const here = birthYearOf(p, record), there = treeYear(c);
+    return here && there && Math.abs(here - there) <= 2 && givenFit(p, given(c)) === 2;
+  })))) return [];
+  const recordYear = recordYearOf(record);
+  const kind = roleKind(self);
+  const diedIn = (tree) => {
+    const own = parseFsDate(((tree.death && tree.death.date ? tree.death : tree.burial) || {}).date);
+    return (own && own.year) || Number((String(tree.lifespan || '').match(/[–-]\s*(\d{4})/) || [])[1]) || null;
+  };
+  const buried = (tree) => kind === 'deceased' && recordYear && diedIn(tree) && Math.abs(diedIn(tree) - recordYear) <= 1;
+  const here = birthYearOf(self, record);
+  const leeway = /^\d{1,3}\b|calculated|\*/.test(String(self.birthYear || '').trim()) ? 1 : 0;
+  const off = (tree) => (here && treeYear(tree) ? Math.abs(treeYear(tree) - here) : null);
+  const mine = { fit: fit(fs), off: off(fs) };
+  return siblings.filter((c) => {
+    if (fs.gender && c.gender && fs.gender.toLowerCase() !== c.gender.toLowerCase()) return false;
+    const its = { fit: fit(c), off: off(c) };
+    if (!its.fit || its.off > FAR_BIRTH) return false;
+    if (recordYear) {
+      const died = diedIn(c), born = treeYear(c);
+      if (kind === 'deceased' ? died && Math.abs(died - recordYear) > 1 : died && died + (kind === 'father' ? 1 : 0) < recordYear) return false;
+      if (born && recordYear - born < (MIN_AGE[self.roleEnglish] || 0)) return false;
+    }
+    if (buried(fs) && !buried(c)) return false;
+    if (its.off === null || mine.off === null) return its.fit >= mine.fit;
+    return its.off < mine.off || (its.off <= mine.off + leeway && its.fit >= mine.fit);
+  });
+}
+
 // Suggested pairs {key: pid}: the FS person, and the relatives the record names (by
 // relativesInRecord() from the FS person's entry) with an FS relative's given name
 // (children by the best fitting given name and birth year ±2, and the sex where both
@@ -164,6 +228,8 @@ function namesakeSelf(record, people, self, fs, chosen = {}) {
 // paired relative's entry with their own FS family, once read (`trees`): a marriage's
 // bride's father through the FS wife. `need`: the paired relatives whose families
 // could pair someone still unpaired whom only their entry names as a relative.
+// The FS person isn't paired when the record speaks against them (selfContradicted()) or
+// a brother or sister fits about as well (siblingsLike(), once a parent's page is read).
 // `chosen` {key: pid}: the rows the user paired by hand ('' not attached), which stand
 // and are paired from like the others (the bride chosen as the FS wife by hand).
 function suggestPairs(record, people, self, fs, trees = {}, chosen = {}) {
@@ -185,18 +251,26 @@ function suggestPairs(record, people, self, fs, trees = {}, chosen = {}) {
   // the record person of the FS person's full name whom nothing contradicts is them
   const namesake = against ? namesakeSelf(record, people, self, fs, chosen) : null;
   if (namesake) { self = namesake; against = ''; }
-  if (open) {
-    if (!against) pairs[self.key] = fs.pid;
-    why[self.key] = against ? t('FamilySearch {name} {what}: not paired; choose them if it\'s the same person', { name: stripNameVariants(fs.name), what: against })
-      : t('the FamilySearch person');
-    used.add(fs.pid);
-  }
   const relativesOf = (person) => {
     const view = { ...record, people: people.map((p) => ({ ...p, current: p === person })) };
     const found = relativesInRecord(view);
     const back = (p) => people[view.people.indexOf(p)];
     return Object.fromEntries(Object.entries(found).map(([k, list]) => [k, list.map(back)]));
   };
+  // A brother of a similar name who fits about as well: neither is paired, the user
+  // chooses (a marriage opened from the elder of two brothers went to him)
+  const alike = open && !census && !against ? siblingsLike(record, self, fs, trees, relativesOf(self)).filter((c) => !used.has(c.pid)) : [];
+  if (alike.length) {
+    const named = (tree) => stripNameVariants(tree.name) + ' (' + (treeYear(tree) ? t('b.') + ' ' + treeYear(tree) + ', ' : '') + tree.pid + ')';
+    why[self.key] = t('could be {names}, of the same parents: not paired; choose the one the record is about', { names: [fs, ...alike].map(named).join(t(' or ')) });
+    blocked.add(self.key);
+    used.add(fs.pid);
+  } else if (open) {
+    if (!against) pairs[self.key] = fs.pid;
+    why[self.key] = against ? t('FamilySearch {name} {what}: not paired; choose them if it\'s the same person', { name: stripNameVariants(fs.name), what: against })
+      : t('the FamilySearch person');
+    used.add(fs.pid);
+  }
   // From one paired person's entry, with their FS family
   const pairFrom = (person, tree, own = tree === fs) => {
     const found = relativesOf(person);
@@ -289,7 +363,7 @@ function suggestPairs(record, people, self, fs, trees = {}, chosen = {}) {
   };
   const me = people.find((p) => pairs[p.key] === fs.pid);
   if (me) from(me);
-  else if (against) pairFrom(self, { ...fs, families: [] }, true);  // their parents only
+  else if (against || alike.length) pairFrom(self, { ...fs, families: [] }, true);  // their parents only
   for (let more = true; more;) {
     more = false;
     for (const p of people) if (from(p)) more = true;
@@ -706,9 +780,15 @@ function hintOthers(record, people, paired, why, known, pairs) {
 }
 
 // The tree persons to choose from: the FS person's family, then each read relative's
-// (labelled by whose they are: "wife of Halvor Larsen")
+// (labelled by whose they are: "wife of Halvor Larsen"); the FS person's brothers and
+// sisters as such
 function treePool(fs, trees) {
   const out = treeFamily(fs);
+  for (const c of siblingsOf(fs, trees)) {
+    if (out.some((o) => o.pid === c.pid)) continue;
+    out.push({ pid: c.pid, name: c.name, relation: /^m/i.test(c.gender || '') ? 'brother' : /^f/i.test(c.gender || '') ? 'sister' : 'sibling',
+      gender: c.gender, year: treeYear(c), lifespan: c.lifespan });
+  }
   for (const tree of Object.values(trees || {})) {
     if (!tree || !tree.pid || (fs && tree.pid === fs.pid)) continue;
     for (const { tree: other, rel } of treeRelatives(tree)) {
@@ -2020,7 +2100,7 @@ function personRow(person, family, suggestion, why) {
     // A new tree person: the sidebar's form, the row as it was until one is made
     if (select.value === 'new') { select.value = chosen; openNewPerson(row); return; }
     chosen = select.value;
-    touched = true; hint.textContent = ''; refresh(); pairedByHand(); showFsCheck(); readDetails();
+    touched = true; hint.textContent = ''; refresh(); pairedByHand(); pairingsChanged(); showFsCheck(); readDetails();
   });
   // Paired with a person made (or found) on FamilySearch from the sidebar
   row.pairWith = (pid, why) => {
@@ -2029,10 +2109,10 @@ function personRow(person, family, suggestion, why) {
     chosen = 'other';
     otherPid.value = pid;
     hint.textContent = why || '';
-    refresh(); pairedByHand(); showFsCheck(); readDetails();
+    refresh(); pairedByHand(); pairingsChanged(); showFsCheck(); readDetails();
   };
-  otherPid.addEventListener('input', () => { touched = true; refresh(); showFsCheck(); });
-  otherPid.addEventListener('change', () => { pairedByHand(); readDetails(); });
+  otherPid.addEventListener('input', () => { touched = true; refresh(); pairingsChanged(); showFsCheck(); });
+  otherPid.addEventListener('change', () => { pairedByHand(); pairingsChanged(); readDetails(); });
   nameInput.addEventListener('change', () => { rename(row, nameInput.value.trim()); refresh(); showFsCheck(); });
   // New tree persons to choose from (relatives' families read from FS), and a new
   // suggestion unless the user has chosen
@@ -2041,7 +2121,7 @@ function personRow(person, family, suggestion, why) {
     family = newFamily;
     if (keep) {
       fill(keep.value === 'other' ? keep.other : keep.value);
-      if (keep.value === '') select.value = '';
+      if (keep.value === '' || keep.value === 'other' && !keep.other.trim()) select.value = keep.value;  // a PID yet to be typed
     } else {
       fill(newSuggestion);
       hint.textContent = newWhy || '';
@@ -2185,6 +2265,7 @@ async function showPeople() {
     const anchor = state.people.find((p) => p.current);
     if (anchor) { pairs[anchor.key] = pid; why[anchor.key] = t('the PID above'); }
   }
+  if (state.adding && !state.adding.busy) closeNewPerson();  // its row is gone
   state.rows = state.people.map((p) => personRow(p, pool, pairs[p.key], why[p.key]));
   state.showAll = false;
   list.replaceChildren(...state.rows.map((r) => r.node));
@@ -2196,7 +2277,54 @@ async function showPeople() {
     : pid ? t('family not known here (open the search from this person\'s FamilySearch page to have it)') : '';
   $('tree-status').hidden = true;
   state.generation = (state.generation || 0) + 1;
-  state.residenceRead = need.length ? readResidence(need, state.generation) : null;  // the rows are there meanwhile
+  pairingsChanged();
+  const parents = siblingParents();
+  state.residenceRead = parents.length ? readFamilies(parents, state.generation)  // the rows are there meanwhile
+    : need.length ? readResidence(need, state.generation) : null;
+}
+
+// Whose FS page gives the FS person's brothers and sisters, in a church record (a
+// census tells them apart by the household): the father's, else the mother's; none when
+// one is read already
+function siblingParents() {
+  if (isCensus() || !state.fs || !findSelf(state.people, state.fs, state.trusted)) return [];
+  const parents = [state.fs.father, state.fs.mother].filter((p) => p && PID_PATTERN.test(p.pid || ''));
+  return parents.some((p) => state.trees[p.pid]) ? [] : parents;
+}
+
+// The FS person's brothers and sisters, to choose from and to tell namesakes apart
+// (siblingsLike()), then the paired relatives' families
+async function readFamilies(parents, generation) {
+  const status = $('tree-status');
+  status.classList.remove('near');
+  status.hidden = false;
+  status.textContent = t('Reading the brothers and sisters of {name} from FamilySearch…', { name: stripNameVariants(state.fs.name) }) + ' ' + windowNote();
+  let read = {};
+  for (const parent of parents) {
+    read = await readTreePersons([parent.pid]);
+    if (generation !== state.generation) return;  // another FS person was chosen meanwhile
+    if (read[parent.pid]) break;
+  }
+  Object.assign(state.trees, read);
+  const next = suggestions();
+  updateRows(next);
+  const failed = Object.keys(read).length ? [] : [parents[0].pid];
+  const need = next.need.filter((p) => !state.trees[p]);
+  if (need.length) { await readResidence(need, generation, failed); return; }
+  status.hidden = !failed.length;
+  status.textContent = failed.length ? t('The brothers and sisters of {name} could not be read from FamilySearch (are you signed in?): check that the right one is paired.', { name: stripNameVariants(state.fs.name) }) : '';
+  status.classList.toggle('near', failed.length > 0);
+  if (!$('linker').hidden) readDetails();
+}
+
+// The rows with new tree persons to choose from and new suggestions
+function updateRows(next) {
+  const pool = treePool(state.fs, state.trees);
+  for (const row of state.rows) row.update(pool, next.pairs[row.person.key], next.why[row.person.key]);
+  pairingsChanged();
+  showWaitingRows();
+  showOtherHouseholds();
+  showFsCheck();
 }
 
 // A census household's residents whom the census gives no family position
@@ -2296,11 +2424,10 @@ async function switchHousehold() {
 const MAX_TREE_READS = 8;
 const MAX_TREE_ROUNDS = 3;
 
-async function readResidence(need, generation) {
+async function readResidence(need, generation, failed = []) {
   const status = $('tree-status');
   status.classList.remove('near');
   const tried = new Set();
-  const failed = [];
   for (let round = 0; round < MAX_TREE_ROUNDS && need.length && tried.size < MAX_TREE_READS; round++) {
     const pids = treesToRead(need, tried).slice(0, MAX_TREE_READS - tried.size);
     if (!pids.length) break;
@@ -2314,11 +2441,7 @@ async function readResidence(need, generation) {
     if (generation !== state.generation) return;  // another FS person was chosen meanwhile
     Object.assign(state.trees, read);
     const next = suggestions();
-    const pool = treePool(state.fs, state.trees);
-    for (const row of state.rows) row.update(pool, next.pairs[row.person.key], next.why[row.person.key]);
-    showWaitingRows();
-    showOtherHouseholds();
-    showFsCheck();
+    updateRows(next);
     need = next.need.filter((p) => !state.trees[p]);
   }
   const shown = isCensus() ? state.rows.filter((r) => !waitingRow(r)) : state.rows;
@@ -4196,6 +4319,14 @@ function newPersonDraft(row) {
   return { given, surname, sex, birthDate, birthPlace, deathDate, deathPlace, surnames, notes };
 }
 
+// "Child of Halvor Larsen (XXXX-XXX) and …": who a new person is linked to, always with
+// the PID, which alone tells two of a name apart. `a`, `b`: {name, pid}
+function relationText(relation, a, b) {
+  const who = (x) => (x.name && x.name !== x.pid ? x.name + ' (' + x.pid + ')' : x.pid);
+  if (relation === 'child') return b ? t('Child of {a} and {b}', { a: who(a), b: who(b) }) : t('Child of {name}', { name: who(a) });
+  return relation === 'parent' ? t('Parent of {name}', { name: who(a) }) : t('Spouse of {name}', { name: who(a) });
+}
+
 // What the new person is to the people paired here, as the record tells it (from
 // each paired person's entry): [{relation, anchor, other, label, record}], the record's
 // first (a child of both paired parents, in their family card; of one; a spouse; a
@@ -4222,9 +4353,8 @@ function newPersonRelations(row) {
   const add = (relation, a, b, fromRecord) => {
     const anchor = a.pid(), other = b ? b.pid() : '';
     if (out.some((o) => o.relation === relation && o.anchor === anchor && o.other === other)) return;
-    const label = relation === 'child' ? (b ? t('Child of {a} and {b}', { a: a.label(), b: b.label() }) : t('Child of {name}', { name: a.label() }))
-      : relation === 'parent' ? t('Parent of {name}', { name: a.label() }) : t('Spouse of {name}', { name: a.label() });
-    out.push({ relation, anchor, other, label, record: fromRecord });
+    const as = (r) => r && { name: r.label(), pid: r.pid() };
+    out.push({ relation, anchor, other, label: relationText(relation, as(a), as(b)), record: fromRecord });
   };
   const parents = paired.filter((r) => how.get(r).child);
   if (parents.length >= 2) add('child', parents[0], parents[1], true);
@@ -4243,7 +4373,7 @@ function openNewPerson(row) {
   closeNewPerson();
   const draft = newPersonDraft(row);
   const relations = newPersonRelations(row);
-  state.adding = { row, draft, relations, tabId: null, busy: false };
+  state.adding = { row, draft, relations, tabId: null, busy: false, pids: otherPairs(row), choice: null };
   const side = $('new-person');
   const field = (id, label, value, attrs = {}) => el('label', { class: 'field' }, [document.createTextNode(t(label) + ' '),
     el('input', { id: 'np-' + id, type: 'text', value: value || '', ...attrs })]);
@@ -4261,6 +4391,9 @@ function openNewPerson(row) {
   const find = el('button', { type: 'button', class: 'primary', id: 'np-find', text: t('Find on FamilySearch') });
   const cancel = el('button', { type: 'button', class: 'secondary', text: t('Cancel') });
   find.disabled = !relations.length;
+  const hints = [el('p', { id: 'np-about', class: 'muted small', text: t('Deceased. FamilySearch\'s own Add Person form is filled with these in a tab (dates and places as FamilySearch suggests them), and it looks for people who may be the same. Nothing is saved before you choose.') }),
+    el('p', { id: 'np-unpaired', class: 'small bad', text: t('Pair someone in the record first: the new person is added to the tree as their relative.') })];
+  hints[relations.length ? 1 : 0].hidden = true;
   find.addEventListener('click', () => findNewPerson());
   cancel.addEventListener('click', () => closeNewPerson());
   side.replaceChildren(
@@ -4275,8 +4408,7 @@ function openNewPerson(row) {
     field('deathDate', 'Death date', draft.deathDate),
     field('deathPlace', 'Death place', draft.deathPlace),
     relation,
-    relations.length ? el('p', { class: 'muted small', text: t('Deceased. FamilySearch\'s own Add Person form is filled with these in a tab (dates and places as FamilySearch suggests them), and it looks for people who may be the same. Nothing is saved before you choose.') })
-      : el('p', { class: 'small bad', text: t('Pair someone in the record first: the new person is added to the tree as their relative.') }),
+    ...hints,
     ...draft.notes.map((n) => el('p', { class: 'muted small', text: n })),
     el('div', { id: 'np-results' }),
     el('div', { class: 'actions' }, [find, cancel]));
@@ -4297,7 +4429,8 @@ function rowSex(r) {
 
 // The relationship: child (a father and a mother, each any paired person or none),
 // spouse or parent (of a paired person), set to the record's suggestion; the
-// record's suggestions are chips that set it again
+// record's suggestions are chips that set it again. What the user chose is kept in
+// state.adding.choice, by row, so it follows a row whose PID changes (pairingsChanged())
 function relationFields(relations) {
   const paired = state.rows.filter((r) => r !== state.adding.row && PID_PATTERN.test(r.pid()));
   const person = (id, label) => el('label', { class: 'field' }, [document.createTextNode(t(label) + ' '),
@@ -4316,6 +4449,12 @@ function relationFields(relations) {
     note.textContent = couple === false ? t('{a} and {b} aren\'t a couple on FamilySearch: add their marriage there first, or choose one parent.',
       { a: labelOf(father), b: labelOf(mother) }) : '';
     note.hidden = !note.textContent;
+    dropOldMatches();
+  };
+  const chose = () => {
+    const rowOf = (id) => paired.find((r) => r.pid() === box.querySelector('#np-' + id).value) || null;
+    state.adding.choice = { kind: kind.value, father: rowOf('father'), mother: rowOf('mother'), of: rowOf('of') };
+    show();
   };
   const labelOf = (pid) => (paired.find((r) => r.pid() === pid) || { label: () => pid }).label();
   const apply = (o) => {
@@ -4333,20 +4472,87 @@ function relationFields(relations) {
     } else ofBox.querySelector('#np-of').value = o.anchor;
     show();
   };
-  for (const s of childBox.querySelectorAll('select')) s.addEventListener('change', show);
-  kind.addEventListener('change', show);
+  for (const s of childBox.querySelectorAll('select')) s.addEventListener('change', chose);
+  ofBox.querySelector('select').addEventListener('change', chose);
+  kind.addEventListener('change', chose);
   const suggested = relations.filter((o) => o.record);
   const chips = el('div', { class: 'suggest' }, suggested.map((o) => {
     const b = el('button', { type: 'button', class: 'chip', text: o.label });
-    b.addEventListener('click', () => apply(o));
+    b.addEventListener('click', () => { apply(o); chose(); });
     return b;
   }));
-  const box = el('div', { class: 'field' }, [el('div', { text: t('Relationship') }), kind,
+  const box = el('div', { id: 'np-relation', class: 'field' }, [el('div', { text: t('Relationship') }), kind,
     ...(suggested.length ? [el('div', { class: 'muted small', text: t('The record suggests:') }), chips] : []), childBox, ofBox, note]);
-  if (relations.length) apply(relations[0]);
+  const choice = state.adding.choice;
+  if (choice) {
+    kind.value = choice.kind;
+    for (const id of ['father', 'mother', 'of']) box.querySelector('#np-' + id).value = choice[id] && paired.includes(choice[id]) ? choice[id].pid() : '';
+    show();
+  } else if (relations.length) apply(relations[0]);
   else show();
   return box;
 }
+
+// The PIDs the other rows are paired with, as the sidebar's relationship offers them
+const otherPairs = (row) => state.rows.filter((r) => r !== row && PID_PATTERN.test(r.pid())).map((r) => r.person.key + '=' + r.pid()).join();
+
+// A row paired with another tree person: the open sidebar's relationship is made again
+// from the rows as they are (the fields typed stay), the matches found for the old one
+// dropped; and a person already linked to the old one is warned of (showOldLinks())
+function pairingsChanged() {
+  const adding = state.adding;
+  const box = $('np-relation');
+  if (adding && box && adding.pids !== otherPairs(adding.row)) {
+    adding.pids = otherPairs(adding.row);
+    adding.relations = newPersonRelations(adding.row);
+    box.replaceWith(relationFields(adding.relations));
+    $('np-about').hidden = !adding.relations.length;
+    $('np-unpaired').hidden = adding.relations.length > 0;
+    if (!adding.busy) $('np-find').disabled = !adding.relations.length;
+    dropOldMatches();
+  }
+  showOldLinks();
+}
+
+// Matches FS found for a relationship no longer the one chosen can't be used: Create
+// person would link the new one as before the change. FS's form is filled again
+function dropOldMatches() {
+  const adding = state.adding;
+  if (!adding || adding.busy || !adding.relation || !$('np-relation')) return;
+  const now = readRelation();
+  if (['relation', 'anchor', 'other'].every((k) => now[k] === adding.relation[k])) return;
+  adding.relation = null;
+  $('np-results').replaceChildren(el('p', { class: 'small bad', text: t('The relationship changed: search again, so the new person is linked to the right one.') }));
+}
+
+// The persons linked on FS from the sidebar (state.links: {pid, name, relation, label,
+// to: [{key, pid}]}) whose relative's row is paired with someone else now. The linker
+// takes no link away, so it says what to correct
+function showOldLinks() {
+  const box = $('old-links');
+  const lines = oldLinks();
+  box.hidden = !lines.length;
+  box.replaceChildren(...lines.map((text) => el('p', { text })));
+}
+function oldLinks() {
+  return (state.links || []).map((link) => {
+    const rows = link.to.map((x) => state.rows.find((r) => r.person.key === x.key));
+    if (rows.every((r, i) => r && r.pid() === link.to[i].pid)) return '';
+    const was = { name: link.name, pid: link.pid, relation: lowerFirst(link.label) };
+    const now = rows.every((r) => r && PID_PATTERN.test(r.pid())) ? rows.map((r) => ({ name: r.label(), pid: r.pid() })) : null;
+    return now ? t('{name} ({pid}) was linked on FamilySearch as {relation}, before the pairing changed. Correct it there: remove that relationship (not the person), and add {name} as {now}. The linker removes nothing.',
+      { ...was, now: lowerFirst(relationText(link.relation, ...now)) })
+      : t('{name} ({pid}) was linked on FamilySearch as {relation}, who is no longer paired here. If that is wrong, remove the relationship there (not the person). The linker removes nothing.', was);
+  }).filter(Boolean);
+}
+// A link made on FS from the sidebar, for `relation` ({relation, anchor, other, label,
+// keys: the rows' then})
+function keepLink(pid, name, relation) {
+  state.links = [...(state.links || []).filter((l) => l.pid !== pid), { pid, name, relation: relation.relation, label: relation.label,
+    to: [relation.anchor, relation.other].filter(Boolean).map((p, i) => ({ key: relation.keys[i], pid: p })) }];
+}
+// The sidebar's row, or the one in its place when the rows were made again meanwhile
+const addingRow = (adding) => state.rows.find((r) => r.person.key === adding.row.person.key) || adding.row;
 
 // Whether two tree persons are a couple on FS, as far as their pages read here tell
 // (FS adds a child of two only in the couple's family card): null when unknown
@@ -4361,19 +4567,17 @@ function coupleOnFs(a, b) {
 // The relationship chosen: {relation, anchor, other, label}, or {error}
 function readRelation() {
   const kind = $('np-kind').value;
-  const label = (pid) => (state.rows.find((r) => r.pid() === pid) || { label: () => pid }).label();
+  const as = (pid) => pid && { name: (state.rows.find((r) => r.pid() === pid) || { label: () => '' }).label(), pid };
   if (kind === 'child') {
     const father = $('np-father').value, mother = $('np-mother').value;
     if (!father && !mother) return { error: t('Choose the father, the mother or both.') };
     if (father && father === mother) return { error: t('The father and the mother are the same person.') };
     const [a, b] = father ? [father, mother] : [mother, ''];
-    return { relation: 'child', anchor: a, other: b,
-      label: b ? t('Child of {a} and {b}', { a: label(a), b: label(b) }) : t('Child of {name}', { name: label(a) }) };
+    return { relation: 'child', anchor: a, other: b, label: relationText('child', as(a), as(b)) };
   }
   const of = $('np-of').value;
   if (!of) return { error: t('Choose the person the new one is related to.') };
-  return { relation: kind, anchor: of, other: '',
-    label: kind === 'parent' ? t('Parent of {name}', { name: label(of) }) : t('Spouse of {name}', { name: label(of) }) };
+  return { relation: kind, anchor: of, other: '', label: relationText(kind, as(of)) };
 }
 
 // The form's values as fs_attach.js findPerson takes them
@@ -4391,6 +4595,7 @@ async function findNewPerson() {
   if (!person.given && !person.surname) { results.replaceChildren(el('p', { class: 'small bad', text: t('A name is needed.') })); return; }
   if (!relation || relation.error) { results.replaceChildren(el('p', { class: 'small bad', text: relation ? relation.error : '' })); return; }
   adding.busy = true;
+  relation.keys = [relation.anchor, relation.other].filter(Boolean).map((pid) => (state.rows.find((r) => r.pid() === pid) || { person: {} }).person.key);
   adding.relation = relation;
   adding.person = person;
   $('np-find').disabled = true;
@@ -4409,7 +4614,8 @@ async function findNewPerson() {
     if (adding.tabId !== null) results.append(el('p', { class: 'muted small', text: t('The FamilySearch tab is left open where it stopped.') }));
   } finally {
     adding.busy = false;
-    if ($('np-find')) $('np-find').disabled = false;
+    if ($('np-find')) $('np-find').disabled = !adding.relations.length;
+    dropOldMatches();  // a row changed while FS was searching
   }
 }
 
@@ -4450,7 +4656,8 @@ function showMatches(found) {
 
 async function createNewPerson() {
   const adding = state.adding;
-  if (!adding || adding.busy || adding.tabId === null) return;
+  dropOldMatches();
+  if (!adding || adding.busy || adding.tabId === null || !adding.relation) return;
   adding.busy = true;
   $('np-create').disabled = true;
   const results = $('np-results');
@@ -4463,7 +4670,8 @@ async function createNewPerson() {
     await closeWorkTab(adding.tabId);
     adding.tabId = null;
     const name = (adding.person.given + ' ' + adding.person.surname).trim();
-    adding.row.pairWith(made.pid, t('new on FamilySearch: {name}, {relation}', { name, relation: lowerFirst(adding.relation.label) }));
+    keepLink(made.pid, name, adding.relation);
+    addingRow(adding).pairWith(made.pid, t('new on FamilySearch: {name}, {relation}', { name, relation: lowerFirst(adding.relation.label) }));
     adding.busy = false;
     closeNewPerson();
   } catch (e) {
@@ -4480,7 +4688,8 @@ const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 // stay outside the family), unless FS shows them so already, then paired
 async function useMatch(match, button) {
   const adding = state.adding;
-  if (!adding || adding.busy || adding.tabId === null) return;
+  dropOldMatches();
+  if (!adding || adding.busy || adding.tabId === null || !adding.relation) return;
   const relation = adding.relation;
   adding.busy = true;
   if (button) button.disabled = true;
@@ -4496,7 +4705,8 @@ async function useMatch(match, button) {
     adding.tabId = null;
     const why = done.already ? t('found on FamilySearch: {name}, {relation} there already', { name: match.name || match.pid, relation: lowerFirst(relation.label) })
       : t('found on FamilySearch: {name}, linked as {relation}', { name: match.name || match.pid, relation: lowerFirst(relation.label) });
-    adding.row.pairWith(match.pid, why);
+    if (!done.already) keepLink(match.pid, match.name || match.pid, relation);
+    addingRow(adding).pairWith(match.pid, why);
     adding.busy = false;
     closeNewPerson();
   } catch (e) {
@@ -4614,6 +4824,7 @@ function linkerReport() {
     return lines.join('\n');
   });
   sections.push(['People', people]);
+  sections.push(['Links to correct on FamilySearch', oldLinks().map((text) => '- ' + text)]);
   sections.push(['On FamilySearch (the log)', [...document.querySelectorAll('#log li')].map((li) => '- ' + (li.className ? '[' + li.className + '] ' : '') + li.textContent)]);
   return reportText('linker', sections.filter(([, body]) => body && (!Array.isArray(body) || body.length)), navigator);
 }

@@ -94,6 +94,9 @@ function i18nTable() {
     'wife': ['kone', 'kone'],
     'son': ['sønn', 'son'],
     'daughter': ['datter', 'dotter'],
+    'brother': ['bror', 'bror'],
+    'sister': ['søster', 'syster'],
+    'sibling': ['søsken', 'sysken'],
     'groom': ['brudgom', 'brudgom'],
     'bride': ['brud', 'brur'],
     'confirmand': ['konfirmant', 'konfirmant'],
@@ -383,7 +386,16 @@ function i18nTable() {
     '{paired} of {n} in the household paired': ['{paired} av {n} i husstanden paret', '{paired} av {n} i hushaldet para'],
     'could not read {pids} from FamilySearch (are you signed in?)': ['kunne ikke lese {pids} fra FamilySearch (er du logget inn?)', 'kunne ikkje lese {pids} frå FamilySearch (er du logga inn?)'],
 
+    'Reading the brothers and sisters of {name} from FamilySearch…': ['Leser søsknene til {name} fra FamilySearch…', 'Les syskena til {name} frå FamilySearch…'],
+    'The brothers and sisters of {name} could not be read from FamilySearch (are you signed in?): check that the right one is paired.': [
+      'Søsknene til {name} kunne ikke leses fra FamilySearch (er du logget inn?): kontroller at den rette er paret.',
+      'Syskena til {name} kunne ikkje lesast frå FamilySearch (er du logga inn?): kontroller at den rette er para.'],
+
     // Pairing reasons
+    'was born {date}, the person in the record about {year}': ['ble født {date}, personen i oppføringen omkring {year}', 'vart fødd {date}, personen i oppføringa omkring {year}'],
+    'could be {names}, of the same parents: not paired; choose the one the record is about': [
+      'kan være {names}, med samme foreldre: ikke paret; velg den oppføringen gjelder',
+      'kan vere {names}, med same foreldre: ikkje para; vel den oppføringa gjeld'],
     'the FamilySearch person': ['personen i FamilySearch', 'personen i FamilySearch'],
     'father, same given name': ['far, samme fornavn', 'far, same førenamn'],
     'mother, same given name': ['mor, samme fornavn', 'mor, same førenamn'],
@@ -527,6 +539,15 @@ function i18nTable() {
     '{fact}: {text}. FamilySearch\'s form doesn\'t take it: add it on the person\'s page.': [
       '{fact}: {text}. Skjemaet i FamilySearch tar det ikke: legg det til på personens side.',
       '{fact}: {text}. Skjemaet i FamilySearch tek det ikkje: legg det til på sida til personen.'],
+    'The relationship changed: search again, so the new person is linked to the right one.': [
+      'Slektskapet er endret: søk på nytt, så den nye personen knyttes til den rette.',
+      'Slektskapen er endra: søk på nytt, så den nye personen vert knytt til den rette.'],
+    '{name} ({pid}) was linked on FamilySearch as {relation}, before the pairing changed. Correct it there: remove that relationship (not the person), and add {name} as {now}. The linker removes nothing.': [
+      '{name} ({pid}) ble knyttet til på FamilySearch som {relation}, før paringen ble endret. Rett det der: fjern det slektskapet (ikke personen), og legg til {name} som {now}. Koblingssiden fjerner ingenting.',
+      '{name} ({pid}) vart knytt til på FamilySearch som {relation}, før paringa vart endra. Rett det der: fjern den slektskapen (ikkje personen), og legg til {name} som {now}. Koplingssida fjernar ingenting.'],
+    '{name} ({pid}) was linked on FamilySearch as {relation}, who is no longer paired here. If that is wrong, remove the relationship there (not the person). The linker removes nothing.': [
+      '{name} ({pid}) ble knyttet til på FamilySearch som {relation}, som ikke lenger er paret her. Hvis det er feil, fjern slektskapet der (ikke personen). Koblingssiden fjerner ingenting.',
+      '{name} ({pid}) vart knytt til på FamilySearch som {relation}, som ikkje lenger er para her. Om det er feil, fjern slektskapen der (ikkje personen). Koplingssida fjernar ingenting.'],
     'Child of {a} and {b}': ['Barn av {a} og {b}', 'Barn av {a} og {b}'],
     'Child of {name}': ['Barn av {name}', 'Barn av {name}'],
     'Parent of {name}': ['Forelder til {name}', 'Forelder til {name}'],

@@ -4,6 +4,26 @@ One section per version. The release notes on GitHub come from here, so write fo
 the people who use the extension. The version is in `manifest.json` (MAJOR.MINOR.PATCH:
 fixes, new features, changes that break what users have).
 
+## 1.9.1 - 2026-12-25
+
+- **Brothers and sisters of similar names:** in a church record, the linker now reads
+  the brothers and sisters of the person you opened from their father's (or mother's)
+  FamilySearch page and offers them in the tree person list. When one of them fits
+  the record about as well, neither is paired: the row names them with birth year and
+  ID, and you choose. Before, the person you opened was always paired, and a brother
+  could only be paired by typing his ID.
+- **A birth year far from the record's:** the person you opened is no longer paired
+  when FamilySearch has them born more than 8 years from the age or birth year in the
+  record. The row says why, and you can still choose them.
+- **A new person follows the pairing:** when you pair a row with someone else while
+  the New person panel is open, the relationship changes with it, and you search
+  again before creating anyone. Before, the new person could be linked to the relative
+  paired first. If you change the pairing after the person was created or linked, a
+  warning says who they were linked to and what to correct on FamilySearch.
+- **Relationships show the FamilySearch ID**, as in "Spouse of Halvor Larsen
+  (XXXX-XXX)", so two relatives of the same name can be told apart.
+- **Another person (PID)…** stays chosen while you type the ID.
+
 ## 1.9.0 - 2026-12-21
 
 - **The sources say who made them:** a source the extension creates ends its notes

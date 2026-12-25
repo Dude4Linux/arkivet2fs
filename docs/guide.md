@@ -109,7 +109,11 @@ made by hand is left as it is; give this one another title.
   for, and relatives whose names and years fit. A relative with another name in the
   record (a second wife, perhaps) is mentioned above the rows but not paired: pair them
   yourself if it's them. Choose **— don't attach —** for someone you don't want the source
-  on, or **Another person (PID)…** to type a FamilySearch ID.
+  on, or **Another person (PID)…** to type a FamilySearch ID. The list also has the
+  person's brothers and sisters, read from their father's or mother's page. When a
+  brother or sister with a similar name fits the record about as well, the linker pairs
+  neither: it names them with birth year and ID, and you choose the one the record is
+  about.
 - **The table**: what the record says of the person beside what the tree has, fact by
   fact: ✓ agrees, ≈ close, ✗ differs (highlighted). A ✗ is a reason to look twice
   before attaching.
@@ -208,6 +212,12 @@ FamilySearch thinks may be the same.
 - **Use this person** links one of them into the family and pairs the row with them.
 - **Create person** creates the person on FamilySearch and pairs the row with them.
 - **Cancel** closes the panel and FamilySearch's form; nothing is saved.
+
+The relationship names the relative with their FamilySearch ID: check that it's the right
+one of two with similar names. If you change who a row is paired with while the panel is
+open, the relationship follows, and you search again. If you change it after the person was
+created or linked, a warning under the people says who they were linked to and what to
+correct on FamilySearch; the linker never removes a relationship.
 
 FamilySearch's form takes no christening or burial; tick those under **Add to
 FamilySearch** once the new person is paired, or add them on their page.

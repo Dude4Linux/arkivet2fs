@@ -100,6 +100,10 @@ const KJERSTI_TREE = {
   families: [{ spouse: { pid: 'TEST-LAR', name: 'Lars Halvorsen', lifespan: '1844-1920' }, children: [] }]
 };
 
+// The groom's father's page, with no son but Lars
+const HALVOR_TREE = { pid: 'TEST-HAL', name: 'Halvor Larsen', gender: 'Male', families: [{ spouse: { pid: 'TEST-DAG', name: 'Dagrun Larsdatter' },
+  children: [{ pid: 'TEST-LAR', name: 'Lars Halvorsen', gender: 'Male', lifespan: '1844-1920' }] }] };
+
 test("suggestPairs(): a marriage's groom's father; the bride's father once the wife's FS family is read", () => {
   const r = MARRIAGE();
   const people = w.recordPeople(r);
@@ -124,7 +128,7 @@ test("suggestPairs(): a baptism's new child is the father's; the mother's family
 test("showPeople(): a marriage reads the FS wife's family and pairs the bride's father", async () => {
   const chrome = { storage: {
     local: { async get() { return {}; } },
-    session: { async get(key) { return key === 'tree:TEST-KJE' ? { [key]: KJERSTI_TREE } : {}; } }
+    session: { async get(key) { return { 'tree:TEST-KJE': { [key]: KJERSTI_TREE }, 'tree:TEST-HAL': { [key]: HALVOR_TREE } }[key] || {}; } }
   } };
   const win = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome, fast: true });
   const state = value(win, 'state');
@@ -163,7 +167,7 @@ test("a bride paired by hand: the FS wife's family is read and her father paired
   const read = [];
   const chrome = { storage: {
     local: { async get() { return {}; } },
-    session: { async get(key) { read.push(key); return key === 'tree:TEST-KJE' ? { [key]: KJERSTI_TREE } : {}; } }
+    session: { async get(key) { read.push(key); return { 'tree:TEST-KJE': { [key]: KJERSTI_TREE }, 'tree:TEST-HAL': { [key]: HALVOR_TREE } }[key] || {}; } }
   } };
   const win = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome, fast: true });
   const state = value(win, 'state');
@@ -174,12 +178,12 @@ test("a bride paired by hand: the FS wife's family is read and her father paired
   const row = (name) => state.rows.find((x) => x.person.name === name);
   assert.equal(row('Kjersti Olsdatter').pid(), '');
   assert.equal(row('Ole Olsen').pid(), '');
-  assert.deepEqual(read, []);  // nothing to read before
+  assert.deepEqual(read, ['tree:TEST-HAL']);  // for the groom's brothers; no one else's family before
   const select = row('Kjersti Olsdatter').node.querySelector('select');
   select.value = 'TEST-KJE';
   select.dispatchEvent(new win.Event('change'));
   await state.residenceRead;
-  assert.deepEqual(read, ['tree:TEST-KJE']);
+  assert.deepEqual(read, ['tree:TEST-HAL', 'tree:TEST-KJE']);
   assert.equal(row('Kjersti Olsdatter').pid(), 'TEST-KJE');
   assert.equal(row('Ole Olsen').pid(), 'TEST-OLE');
   assert.equal(row('Halvor Larsen').pid(), 'TEST-HAL');
@@ -2981,7 +2985,7 @@ test('factAdditions(): an emigration as a custom event with its destination, unl
 test('newPersonRelations(): what the record says comes first, then each paired person as child, spouse or parent', () => {
   const { win, rowOf } = pairedPage(undefined, 'baptism-1846', PARENTS);
   const child = plain(win.newPersonRelations(rowOf('Lars')));
-  assert.deepEqual(child[0], { relation: 'child', anchor: 'TEST-HAL', other: 'TEST-AST', label: 'Child of Halvor Larsen and Astri Larsdatter', record: true });
+  assert.deepEqual(child[0], { relation: 'child', anchor: 'TEST-HAL', other: 'TEST-AST', label: 'Child of Halvor Larsen (TEST-HAL) and Astri Larsdatter (TEST-AST)', record: true });
   assert.ok(child.slice(1, 3).every((o) => o.relation === 'child' && o.record && !o.other));
   assert.ok(child.slice(3).every((o) => !o.record));
 });
@@ -2989,7 +2993,7 @@ test('newPersonRelations(): what the record says comes first, then each paired p
 test('newPersonRelations(): the mother of a paired child is the paired father\'s spouse, then the child\'s parent', () => {
   const { win, rowOf } = pairedPage(undefined, 'baptism-1846', { Lars: 'TEST-LAR', 'Halvor Larsen': 'TEST-HAL' });
   const found = plain(win.newPersonRelations(rowOf('Astri Larsdatter'))).filter((o) => o.record);
-  assert.deepEqual(found.map((o) => o.label), ['Spouse of Halvor Larsen', 'Parent of Lars']);
+  assert.deepEqual(found.map((o) => o.label), ['Spouse of Halvor Larsen (TEST-HAL)', 'Parent of Lars (TEST-LAR)']);
 });
 
 // An 1891-like census household: the head's married son, his wife and their children
@@ -3017,7 +3021,7 @@ const HOUSEHOLD = { 'Halvor Larsen': 'TEST-HAL', 'Kjersti Olsdatter': 'TEST-KJE'
 test('newPersonRelations(): a census grandchild is the child of the head\'s son and his wife, not of the head', () => {
   const { win, rowOf } = householdPage(HOUSEHOLD);
   const found = plain(win.newPersonRelations(rowOf('Ole Larsen'))).filter((o) => o.record);
-  assert.deepEqual(found[0], { relation: 'child', anchor: 'TEST-LAR', other: 'TEST-AST', label: 'Child of Lars Halvorsen and Astri Olsdatter', record: true });
+  assert.deepEqual(found[0], { relation: 'child', anchor: 'TEST-LAR', other: 'TEST-AST', label: 'Child of Lars Halvorsen (TEST-LAR) and Astri Olsdatter (TEST-AST)', record: true });
   assert.ok(!found.some((o) => o.anchor === 'TEST-HAL' || o.other === 'TEST-KJE'));
 });
 
@@ -3027,11 +3031,11 @@ test('a new person: the father and the mother are chosen from the paired people,
   assert.equal($('np-kind').value, 'child');
   assert.equal($('np-father').value, 'TEST-LAR');
   assert.equal($('np-mother').value, 'TEST-AST');
-  assert.deepEqual(plain(win.readRelation()), { relation: 'child', anchor: 'TEST-LAR', other: 'TEST-AST', label: 'Child of Lars Halvorsen and Astri Olsdatter' });
+  assert.deepEqual(plain(win.readRelation()), { relation: 'child', anchor: 'TEST-LAR', other: 'TEST-AST', label: 'Child of Lars Halvorsen (TEST-LAR) and Astri Olsdatter (TEST-AST)' });
   // any paired person as either parent, or one of them
   $('np-father').value = 'TEST-HAL';
   $('np-mother').value = '';
-  assert.deepEqual(plain(win.readRelation()), { relation: 'child', anchor: 'TEST-HAL', other: '', label: 'Child of Halvor Larsen' });
+  assert.deepEqual(plain(win.readRelation()), { relation: 'child', anchor: 'TEST-HAL', other: '', label: 'Child of Halvor Larsen (TEST-HAL)' });
   $('np-father').value = '';
   $('np-mother').value = 'TEST-KJE';
   assert.equal(win.readRelation().anchor, 'TEST-KJE');
@@ -3042,7 +3046,7 @@ test('a new person: the father and the mother are chosen from the paired people,
   // a spouse or parent of one paired person
   $('np-kind').value = 'spouse';
   $('np-of').value = 'TEST-LAR';
-  assert.deepEqual(plain(win.readRelation()), { relation: 'spouse', anchor: 'TEST-LAR', other: '', label: 'Spouse of Lars Halvorsen' });
+  assert.deepEqual(plain(win.readRelation()), { relation: 'spouse', anchor: 'TEST-LAR', other: '', label: 'Spouse of Lars Halvorsen (TEST-LAR)' });
   // two who aren't a couple on FS (FS adds a child of two in the couple's family card)
   state.details = { 'TEST-LAR': { pid: 'TEST-LAR', name: 'Lars Halvorsen', gender: 'Male', families: [{ spouse: { pid: 'TEST-OTH' }, children: [] }] } };
   $('np-kind').value = 'child';
@@ -3052,7 +3056,7 @@ test('a new person: the father and the mother are chosen from the paired people,
   assert.equal($('np-couple').hidden, false);
   assert.match($('np-couple').textContent, /Lars Halvorsen and Astri Olsdatter aren't a couple on FamilySearch/);
   // the record's suggestions set the fields again
-  const chip = [...$('new-person').querySelectorAll('.chip')].find((b) => b.textContent === 'Child of Lars Halvorsen and Astri Olsdatter');
+  const chip = [...$('new-person').querySelectorAll('.chip')].find((b) => b.textContent === 'Child of Lars Halvorsen (TEST-LAR) and Astri Olsdatter (TEST-AST)');
   $('np-father').value = '';
   chip.click();
   assert.equal($('np-father').value, 'TEST-LAR');
@@ -3071,7 +3075,7 @@ test('a new person on an 1891 page: a grandchild\'s father and mother are the so
   const $ = (id) => win.document.getElementById(id);
   const veslemoy = state.rows.find((row) => row.name === 'Veslemøy Halvardsdatter');
   const found = plain(win.newPersonRelations(veslemoy)).filter((o) => o.record);
-  assert.deepEqual(found[0], { relation: 'child', anchor: 'TEST-SON', other: 'TEST-ELD', label: 'Child of Halvard Halvardsen and Eldbjørg Halbrandsdatter', record: true });
+  assert.deepEqual(found[0], { relation: 'child', anchor: 'TEST-SON', other: 'TEST-ELD', label: 'Child of Halvard Halvardsen (TEST-SON) and Eldbjørg Halbrandsdatter (TEST-ELD)', record: true });
   assert.ok(!found.some((o) => o.anchor === 'TEST-HAL'));
   win.openNewPerson(veslemoy);
   assert.equal($('np-father').value, 'TEST-SON');
@@ -3111,8 +3115,8 @@ test('a new person: FS\'s form filled in a tab, the matches shown, Create person
 });
 
 for (const [what, answer, why] of [
-  ['linked as the chosen parents\' child, then paired', { ok: true, linked: true }, /linked as child of Halvor Larsen and Astri Larsdatter/],
-  ['paired when FS has them as that child already', { ok: true, already: true }, /child of Halvor Larsen and Astri Larsdatter there already/]]) {
+  ['linked as the chosen parents\' child, then paired', { ok: true, linked: true }, /linked as child of Halvor Larsen \(TEST-HAL\) and Astri Larsdatter \(TEST-AST\)/],
+  ['paired when FS has them as that child already', { ok: true, already: true }, /child of Halvor Larsen \(TEST-HAL\) and Astri Larsdatter \(TEST-AST\) there already/]]) {
   test('a new person: a match FS found is ' + what + '; nothing created', async () => {
     const read = [];
     const { chrome, asked, tabs } = fakeFs({
@@ -3126,7 +3130,7 @@ for (const [what, answer, why] of [
     const lars = rowOf('Lars');
     win.openNewPerson(lars);
     await win.findNewPerson();
-    assert.match($('np-results').textContent, /Using one adds them on FamilySearch as child of Halvor Larsen and Astri Larsdatter, unless they are already/);
+    assert.match($('np-results').textContent, /Using one adds them on FamilySearch as child of Halvor Larsen \(TEST-HAL\) and Astri Larsdatter \(TEST-AST\), unless they are already/);
     [...$('np-results').querySelectorAll('button')].find((b) => b.textContent === 'Use this person').click();
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.equal(lars.pid(), 'TEST-LA2');
@@ -3683,4 +3687,177 @@ test("showPeople(): a census source is the opened household's; the grandparents'
   // the grandparents' permanent IDs aren't this record's: a fact from them is no update here
   const ids = win.doneIds();
   for (const p of residence) assert.equal(ids.includes(p.id), !p.household, p.name);
+});
+
+// Two brothers of a similar name, two years apart (1.9.1): the record is a marriage of
+// one of them, opened from the elder
+const ELDER = { pid: 'TEST-OLD', name: 'Halvor Larsen', gender: 'Male', birth: { date: '1785' },
+  father: { pid: 'TEST-FAR', name: 'Lars Olsen', lifespan: '1750-1830' }, families: [] };
+const YOUNGER = { pid: 'TEST-YNG', name: 'Halvard Larsen', gender: 'Male', lifespan: '1787-1850' };
+const FATHER_OF = (...siblings) => ({ 'TEST-FAR': { pid: 'TEST-FAR', name: 'Lars Olsen', gender: 'Male', families: [{ spouse: null,
+  children: [{ pid: 'TEST-OLD', name: 'Halvor Larsen', gender: 'Male', lifespan: '1785-1840' }, ...siblings] }] } });
+const BROTHERS_MARRIAGE = (birthYear = '1786') => ({ permanentId: 'pv99000000000011', url: 'https://www.digitalarkivet.no/en/view/1/pv99000000000011',
+  recordTypeInfo: { type: 'marriage', prefix: 'pv' }, recordDate: '1815-03-28', fields: {}, people: [
+    { id: 'pv99000000000011', name: 'Halvor Larsen', role: 'brudgom', roleEnglish: 'Groom', birthYear, current: true, primary: true },
+    { id: 'pv99000000000012', name: 'Astri Olsdatter', role: 'brur', roleEnglish: 'Bride' },
+    { id: 'pv99000000000013', name: 'Lars Olsen', role: 'brudgommens far', roleEnglish: "Groom's father" }] });
+function pairBrothers(record, fs, trees, chosen) {
+  const people = w.recordPeople(record);
+  const found = w.suggestPairs(record, people, w.findSelf(people, fs, true), fs, trees, chosen);
+  return { groom: found.pairs[people[0].key], father: found.pairs[people[2].key], why: found.why[people[0].key], key: people[0].key };
+}
+
+test('treePool(): the FS person\'s brothers and sisters, from the father\'s page', () => {
+  const sister = { pid: 'TEST-SIS', name: 'Marit Larsdatter', gender: 'Female', lifespan: '1790-1860' };
+  const pool = w.treePool(ELDER, FATHER_OF(YOUNGER, sister));
+  assert.deepEqual(plain(pool.map((p) => p.relation + ' ' + p.pid)).slice(0, 4), ['person TEST-OLD', 'father TEST-FAR', 'brother TEST-YNG', 'sister TEST-SIS']);
+  assert.equal(pool.filter((p) => p.pid === 'TEST-YNG').length, 1);
+});
+
+test('suggestPairs(): a brother of a similar name who fits as well: neither is paired, both are named, the father is paired', () => {
+  const found = pairBrothers(BROTHERS_MARRIAGE(), ELDER, FATHER_OF(YOUNGER));
+  assert.equal(found.groom, undefined);
+  assert.equal(found.father, 'TEST-FAR');
+  assert.match(found.why, /Halvor Larsen \(b\. 1785, TEST-OLD\) or Halvard Larsen \(b\. 1787, TEST-YNG\)/);
+  assert.equal(pairBrothers(BROTHERS_MARRIAGE(''), ELDER, FATHER_OF(YOUNGER)).groom, undefined);  // no birth year to tell them by
+  assert.equal(pairBrothers(BROTHERS_MARRIAGE(), ELDER, FATHER_OF(YOUNGER), { [found.key]: 'TEST-YNG' }).groom, 'TEST-YNG');  // the user's choice
+});
+
+test('suggestPairs(): a brother who can\'t be the one leaves the FS person paired', () => {
+  const groom = (record, fs, ...siblings) => pairBrothers(record, fs, FATHER_OF(...siblings)).groom;
+  assert.equal(groom(BROTHERS_MARRIAGE(), ELDER, { ...YOUNGER, name: 'Peder Larsen' }), 'TEST-OLD');
+  assert.equal(groom(BROTHERS_MARRIAGE(), ELDER, { ...YOUNGER, gender: 'Female' }), 'TEST-OLD');
+  assert.equal(groom(BROTHERS_MARRIAGE(), ELDER, { ...YOUNGER, lifespan: '1787-1790' }), 'TEST-OLD');  // died before
+  assert.equal(groom(BROTHERS_MARRIAGE(''), ELDER, { ...YOUNGER, lifespan: '1803-1870' }), 'TEST-OLD');  // twelve years old
+  assert.equal(groom(BROTHERS_MARRIAGE('1785'), ELDER, { ...YOUNGER, lifespan: '1792-1870' }), 'TEST-OLD');
+  // the bride is his FS wife
+  const married = { ...ELDER, families: [{ spouse: { pid: 'TEST-AST', name: 'Astri Olsdatter', lifespan: '1790-1860' }, children: [] }] };
+  assert.equal(groom(BROTHERS_MARRIAGE(), married, YOUNGER), 'TEST-OLD');
+});
+
+test('suggestPairs(): the FS person born far from the record\'s year isn\'t paired', () => {
+  for (const [year, paired] of [['1785', 'TEST-OLD'], ['1779', 'TEST-OLD'], ['1794', 'TEST-OLD'], ['1760', undefined], ['1812', undefined]]) {
+    const found = pairBrothers(BROTHERS_MARRIAGE(), { ...ELDER, birth: { date: year } }, {});
+    assert.equal(found.groom, paired, 'born ' + year);
+    if (!paired) assert.match(found.why, /was born \d+, the person in the record about 1786/);
+  }
+});
+
+// The linker's page on that marriage, the father's page as `trees`
+async function brothersPage(trees = FATHER_OF(YOUNGER)) {
+  const fs = fakeFs({
+    findPerson: () => ({ ok: true, fields: [], matches: [] }),
+    createPerson: () => ({ ok: true, pid: 'TEST-NEW' }),
+    cancelAdd: () => ({ ok: true }),
+    readPerson: () => ({ error: 'not read' })
+  });
+  fs.chrome.storage = { local: { async get() { return {}; }, async set() {}, async remove() {} },
+    session: { async get(key) { const tree = trees[String(key).slice(5)]; return tree ? { [key]: tree } : {}; }, async set() {}, async remove() {} } };
+  const win = load([...SHARED, 'linker.js'], { html: 'linker.html', chrome: fs.chrome, fast: true });
+  win.Element.prototype.scrollIntoView = () => {};
+  const state = value(win, 'state');
+  const record = BROTHERS_MARRIAGE();
+  Object.assign(state, { record, people: win.recordPeople(record), fs: ELDER, trusted: true });
+  await win.showPeople();
+  await state.residenceRead;
+  const row = (i) => state.rows[i];
+  const pick = (r, pid) => { const s = r.node.querySelector('select'); s.value = pid; s.dispatchEvent(new win.Event('change')); };
+  const type = (r, pid) => {
+    pick(r, 'other');
+    const box = r.node.querySelector('input.pid');
+    box.value = pid;
+    box.dispatchEvent(new win.Event('input'));
+    box.dispatchEvent(new win.Event('change'));
+  };
+  return { ...fs, win, state, row, pick, type, $: (id) => win.document.getElementById(id) };
+}
+
+test('showPeople(): the father\'s page is read for the brothers, who are offered; the user chooses', async () => {
+  const { row, pick, $ } = await brothersPage();
+  assert.equal(row(0).pid(), '');
+  const options = [...row(0).node.querySelector('select').options];
+  assert.ok(options.some((o) => o.value === 'TEST-OLD'));
+  assert.match(options.find((o) => o.value === 'TEST-YNG').textContent, /brother/);
+  assert.match(row(0).node.textContent, /choose the one the record is about/);
+  pick(row(0), 'TEST-YNG');
+  assert.equal(row(0).pid(), 'TEST-YNG');
+  assert.equal($('old-links').hidden, true);
+});
+
+test('showPeople(): a father\'s page FS didn\'t give is told, the FS person paired as before', async () => {
+  const { row, $ } = await brothersPage({});
+  assert.equal(row(0).pid(), 'TEST-OLD');
+  assert.match($('tree-status').textContent, /could not (be )?read/);
+});
+
+test('"Another person (PID)…" stays chosen while its PID is typed', async () => {
+  const { win, state, row, pick } = await brothersPage();
+  pick(row(0), 'other');
+  assert.equal(row(0).node.querySelector('select').value, 'other');
+  assert.equal(row(0).node.querySelector('input.pid').hidden, false);
+  row(0).update(win.treePool(state.fs, state.trees), 'TEST-OLD', '');  // a page read meanwhile
+  assert.equal(row(0).node.querySelector('select').value, 'other');
+  assert.equal(row(0).pid(), '');
+});
+
+test('a new person: the groom paired with another PID while the sidebar is open is who the bride is linked to', async () => {
+  const { win, row, pick, type, asked, $ } = await brothersPage();
+  pick(row(0), 'TEST-OLD');
+  win.openNewPerson(row(1));
+  assert.equal(win.readRelation().label, 'Spouse of Halvor Larsen (TEST-OLD)');
+  $('np-surname').value = 'Olsdatter Vik';  // typed by the user, kept
+  type(row(0), 'TEST-YN2');
+  assert.equal(win.readRelation().anchor, 'TEST-YN2');
+  assert.match(win.readRelation().label, /TEST-YN2/);
+  assert.equal($('np-surname').value, 'Olsdatter Vik');
+  await win.findNewPerson();
+  assert.equal(asked[0][1].anchor, 'TEST-YN2');
+});
+
+test('a new person: a pairing changed after the search drops the matches; nothing is created before a new one', async () => {
+  const { win, row, pick, asked, $ } = await brothersPage();
+  pick(row(0), 'TEST-OLD');
+  win.openNewPerson(row(1));
+  await win.findNewPerson();
+  assert.ok($('np-create'));
+  pick(row(0), 'TEST-YNG');
+  assert.equal($('np-create'), null);
+  assert.match($('np-results').textContent, /The relationship changed: search again/);
+  await win.createNewPerson();
+  assert.ok(!asked.some(([name]) => name === 'createPerson'));
+  await win.findNewPerson();
+  await win.createNewPerson();
+  assert.equal(asked.filter(([name]) => name === 'findPerson').pop()[1].anchor, 'TEST-YNG');
+  assert.equal(row(1).pid(), 'TEST-NEW');
+  assert.equal($('old-links').hidden, true);
+});
+
+test('a new person: a relationship chosen by the user stays when another row\'s pairing changes', async () => {
+  const { win, row, pick, $ } = await brothersPage();
+  pick(row(0), 'TEST-OLD');
+  win.openNewPerson(row(1));
+  $('np-kind').value = 'child';
+  $('np-kind').dispatchEvent(new win.Event('change'));
+  $('np-father').value = 'TEST-OLD';
+  $('np-father').dispatchEvent(new win.Event('change'));
+  pick(row(0), 'TEST-YNG');
+  assert.equal(win.readRelation().relation, 'child');
+  assert.equal(win.readRelation().anchor, 'TEST-YNG');
+});
+
+test('a pairing changed after the new person was linked: who they are linked to, and what to correct', async () => {
+  const { win, row, pick, asked, $ } = await brothersPage();
+  pick(row(0), 'TEST-OLD');
+  win.openNewPerson(row(1));
+  await win.findNewPerson();
+  await win.createNewPerson();
+  const steps = asked.length;
+  assert.equal($('old-links').hidden, true);
+  pick(row(0), 'TEST-YNG');
+  assert.equal($('old-links').hidden, false);
+  assert.match($('old-links').textContent, /Astri Olsdatter \(TEST-NEW\) was linked on FamilySearch as spouse of Halvor Larsen \(TEST-OLD\).*add Astri Olsdatter as spouse of [^(]+ \(TEST-YNG\)/);
+  assert.match(win.linkerReport(), /Links to correct on FamilySearch[\s\S]*TEST-NEW/);
+  assert.equal(asked.length, steps, 'nothing done on FamilySearch');
+  pick(row(0), 'TEST-OLD');
+  assert.equal($('old-links').hidden, true);
 });
