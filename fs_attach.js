@@ -870,17 +870,23 @@ if (!window.__arkivet2fsAttach) {
     return !b.month || a.month === b.month;
   }
 
-  // Polls of 100 ms, counted (not timed), so the tests' fast timers run them at once
-  async function settledOptions(options, first) {
+  // Whether a list has held for `polls` polls of 100 ms: counted (the tests' fast timers
+  // run them at once), or that time gone by, since the browser slows the timers of a
+  // window that's covered to one a second (15 polls would be 15 s)
+  const heldFor = (polls, still, since) => still >= polls || (still >= 2 && Date.now() - since >= polls * 100);
+
+  // `answered(list)`: the list is known to be FS's for the typed text, not the old
+  // value's, so it only has to hold still a moment
+  async function settledOptions(options, first, answered = () => false) {
     const texts = (list) => list.map((o) => clean(o.textContent)).join('\n');
     const start = texts(first);
-    let last = start, list = first, still = 0;
+    let last = start, list = first, still = 0, since = Date.now();
     for (let i = 0; i < 50; i++) {
       await sleep(100);
       const now = options();
-      if (texts(now) !== last) { last = texts(now); list = now; still = 0; continue; }
+      if (texts(now) !== last) { last = texts(now); list = now; still = 0; since = Date.now(); continue; }
       still++;
-      if (last !== start ? still >= 3 : still >= 15) break;
+      if (heldFor(last !== start || answered(now) ? 3 : 15, still, since)) break;
     }
     return list;
   }
@@ -891,10 +897,11 @@ if (!window.__arkivet2fsAttach) {
   // alone and has held so for half a second (the old value's entry goes first).
   const STANDARD_DATE = /^(?:(?:[1-9]\d? )?(?:January|February|March|April|May|June|July|August|September|October|November|December) )?\d{4}$/;
   async function onlyAsTyped(options, asTyped) {
-    for (let i = 0, still = 0; i < 20; i++) {
+    for (let i = 0, still = 0, since = Date.now(); i < 20; i++) {
       const list = options();
-      still = list.length === 1 && asTyped(list[0]) ? still + 1 : 0;
-      if (still > 5) return true;
+      if (list.length === 1 && asTyped(list[0])) still++;
+      else { still = 0; since = Date.now(); }
+      if (heldFor(6, still, since)) return true;
       await sleep(100);
     }
     return false;
@@ -905,17 +912,21 @@ if (!window.__arkivet2fsAttach) {
   async function comboField(form, name, value, year, keep) {
     const input = form.querySelector('input[name="' + name + '"]');
     if (!input || !value) return { name, value: input ? input.value : '' };
+    const start = Date.now();
     const { clicked, ...field } = await comboInput(input, name, value, year, keep);
+    const ms = Date.now() - start;
+    if (ms >= SLOW_WAIT) slowWaits.push({ what: 'the ' + (/date$/i.test(name) ? 'date' : 'place') + ' to be filled in', ms });
     return field;
   }
   async function comboInput(input, name, value, year, keep) {
-    input.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
     const options = () => {
       const list = document.getElementById(input.getAttribute('aria-controls') || '');
       return list ? [...list.querySelectorAll('[role="option"]')] : [];
     };
+    const wasEmpty = !input.value && !options().length;
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
     let found = [];
     try { found = await waitFor(() => { const o = options(); return o.length ? o : null; }, 'suggestions', 5000); } catch (e) { /* none */ }
     if (!found.length) return { name, value, picked: '' };
@@ -930,7 +941,13 @@ if (!window.__arkivet2fsAttach) {
     // The list first shown can still be the field's old value's (seen on a birth's
     // place, 2026-11-09: FS's answer for the typed place came 100 ms later): the list
     // once it changes and holds still, or as first shown when it doesn't change
-    found = await settledOptions(options, found);
+    // (about 1.5 s). No need to wait for a change when the list is surely this text's
+    // (seen 2026-12-26, FS answering in 0.1-0.3 s): a field that was empty has no old
+    // list, and FS's answer for a standard name has that name, and no entry as typed
+    const nameOf = (o) => clean(optionLines(o)[0] || '').toLowerCase();
+    found = await settledOptions(options, found, (list) => (wasEmpty
+      ? list.some((o) => !asTyped(o))
+      : !list.some(asTyped) && list.some((o) => nameOf(o) === clean(value).toLowerCase())));
     // A date is only picked from a list for that date: the list still shown for the old
     // value ("15 October 1849" for 1850, FS slow to answer) is waited out, and with no
     // date that agrees the text stays as typed
@@ -954,7 +971,7 @@ if (!window.__arkivet2fsAttach) {
       // already ("Fredrikshald, Smaalenene, Norway") has no entry of its own: FS's
       // standard entry of that name is the one (bug: a birth and a residence saved
       // without their place)
-      const sameName = (o) => clean(optionLines(o)[0] || '').toLowerCase() === clean(value).toLowerCase();
+      const sameName = (o) => nameOf(o) === clean(value).toLowerCase();
       const own = found.find(asTyped) || (option && sameName(option) ? option : found.find(sameName));
       if (own) { own.click(); await sleep(300); }
       return { name, value: input.value, picked: '', standard: picked };

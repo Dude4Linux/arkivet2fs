@@ -33,9 +33,11 @@ fixes, new features, changes that break what users have).
   also when you attach again. When FamilySearch has no such marriage, the log says so
   and how to add it.
 - A person chosen by typing the ID no longer shows ✗ beside a name that agrees.
-- **No long pause after a date:** when filling in a FamilySearch form, the linker
-  waited about 6 seconds after each date for a suggestion that FamilySearch doesn't
-  give for a date like "23 August 1846". It now goes on after about a second.
+- **No long pause after a date or a place:** when filling in a FamilySearch form, the
+  linker waited about 6 seconds after each date for a suggestion that FamilySearch
+  doesn't give for a date like "23 August 1846", and longer than needed after a place,
+  above all with the FamilySearch window behind another. It now goes on as soon as
+  FamilySearch has answered.
 - **Slow FamilySearch forms:** the linker now waits up to 45 seconds for a form to open
   (20 before), so it gives up and loads the page again less often. It still tries once
   more when a form doesn't open. A problem report now lists the waits of 3 seconds or

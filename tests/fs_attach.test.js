@@ -1390,6 +1390,37 @@ test('addFact(): a date in FS\'s own form, listed only as typed, is chosen witho
   }
 });
 
+// The time on the page's clock from the place typed to an entry of its list clicked.
+// `covered`: a covered window's timers, slowed by the browser to one a second
+async function placeTime({ covered = false, ...options } = {}) {
+  const page = factPage(options);
+  const { w } = page;
+  if (covered) {
+    const timer = w.setTimeout;
+    w.setTimeout = (f, ms, ...args) => timer.call(w, f, Math.max(1000, ms || 0), ...args);
+  }
+  let typed = 0, ms = null;
+  w.document.addEventListener('input', (e) => { if (e.target.name === 'place') typed = w.Date.now(); }, true);
+  w.document.addEventListener('click', (e) => { if (typed && ms === null && e.target.closest('[role="option"]')) ms = w.Date.now() - typed; }, true);
+  const answer = await page.step('addFact', { pid: 'TEST-LAR', addition: CHRISTENING, reason: REASON, save: true });
+  assert.equal(answer.ok, true, answer.error);
+  assert.equal(page.saved[0].place, CHRISTENING.value.place);
+  assert.notEqual(ms, null, 'an entry was chosen');
+  return ms;
+}
+
+test('addFact(): a place in an empty field is chosen as soon as FS\'s list holds still (report: a pause at the place)', async () => {
+  for (const asFs of [false, true]) {
+    const ms = await placeTime({ asFs });
+    assert.ok(ms < 1000, ms + ' ms, asFs ' + asFs);
+  }
+});
+
+test('addFact(): with the FS window covered, its timers one a second, a place takes a few seconds, not one for each look at the list', async () => {
+  const ms = await placeTime({ covered: true, asFs: true });
+  assert.ok(ms <= 4000, ms + ' ms');
+});
+
 test('editSource(): a date chosen from FS\'s list is not typed again, which would undo the choice', async () => {
   const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
   editDialog(page, { title: TITLE, citation: 'c; database, National Archives of Norway, Digitalarkivet' }, true);
