@@ -1847,7 +1847,8 @@ function slipBox(row, person, pid, slip) {
 }
 
 // The additions of a row paired with a tree person whose page was read: a tickbox
-// (unticked, but an update and a new couple's marriage) and the suggested entry, editable, each; one reason for them all
+// (unticked, but an update and a new couple's marriage) and the suggested entry,
+// editable, each; one reason for them all
 function additionsBox(row, person, pid, list) {
   const store = state.additionEdits || (state.additionEdits = {});
   const changed = () => { showChanges(); };

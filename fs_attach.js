@@ -74,26 +74,26 @@ if (!window.__arkivet2fsAttach) {
   // the linker's report: [{what, ms, ranOut}]
   const SLOW_WAIT = 3000;
   let slowWaits = [];
+  function noteWait(what, start, ranOut) {
+    const ms = Date.now() - start;
+    if (ms >= SLOW_WAIT) slowWaits.push({ what, ms, ...(ranOut ? { ranOut } : {}) });
+  }
 
   // Wait until `find()` returns something (polling; FS is a React app that renders late);
   // FS's block page ends the wait at once, since nothing of FS's comes on it
   async function waitFor(find, what, timeoutMs = 20000) {
     const start = Date.now();
-    const waited = (ranOut) => {
-      const ms = Date.now() - start;
-      if (ms >= SLOW_WAIT) slowWaits.push({ what, ms, ...(ranOut ? { ranOut } : {}) });
-    };
     while (Date.now() - start < timeoutMs) {
       const found = find();
       if (found) {
-        waited(false);
+        noteWait(what, start, false);
         return found;
       }
       const block = blockedPage();
       if (block) throw blockedError(block);
       await sleep(150);
     }
-    waited(true);
+    noteWait(what, start, true);
     // `timeout`: FS was slow (a tab not drawn, a busy page); linker.js may try again
     throw Object.assign(new Error('FamilySearch did not show ' + what + ' in time.'), { timeout: true });
   }
@@ -914,8 +914,7 @@ if (!window.__arkivet2fsAttach) {
     if (!input || !value) return { name, value: input ? input.value : '' };
     const start = Date.now();
     const { clicked, ...field } = await comboInput(input, name, value, year, keep);
-    const ms = Date.now() - start;
-    if (ms >= SLOW_WAIT) slowWaits.push({ what: 'the ' + (/date$/i.test(name) ? 'date' : 'place') + ' to be filled in', ms });
+    noteWait('the ' + (/date$/i.test(name) ? 'date' : 'place') + ' to be filled in', start, false);
     return field;
   }
   async function comboInput(input, name, value, year, keep) {
@@ -930,7 +929,10 @@ if (!window.__arkivet2fsAttach) {
     let found = [];
     try { found = await waitFor(() => { const o = options(); return o.length ? o : null; }, 'suggestions', 5000); } catch (e) { /* none */ }
     if (!found.length) return { name, value, picked: '' };
-    const asTyped = (o) => clean(o.textContent).toLowerCase() === clean(value).toLowerCase();
+    const wanted = clean(value).toLowerCase();
+    const asTyped = (o) => clean(o.textContent).toLowerCase() === wanted;
+    // An entry named so, whatever its kind and years
+    const sameName = (o) => clean(optionLines(o)[0] || '').toLowerCase() === wanted;
     // The entry of the text as typed, chosen
     const chooseTyped = async (list) => {
       const own = list.find(asTyped);
@@ -944,10 +946,9 @@ if (!window.__arkivet2fsAttach) {
     // (about 1.5 s). No need to wait for a change when the list is surely this text's
     // (seen 2026-12-26, FS answering in 0.1-0.3 s): a field that was empty has no old
     // list, and FS's answer for a standard name has that name, and no entry as typed
-    const nameOf = (o) => clean(optionLines(o)[0] || '').toLowerCase();
     found = await settledOptions(options, found, (list) => (wasEmpty
       ? list.some((o) => !asTyped(o))
-      : !list.some(asTyped) && list.some((o) => nameOf(o) === clean(value).toLowerCase())));
+      : !list.some(asTyped) && list.some(sameName)));
     // A date is only picked from a list for that date: the list still shown for the old
     // value ("15 October 1849" for 1850, FS slow to answer) is waited out, and with no
     // date that agrees the text stays as typed
@@ -971,7 +972,6 @@ if (!window.__arkivet2fsAttach) {
       // already ("Fredrikshald, Smaalenene, Norway") has no entry of its own: FS's
       // standard entry of that name is the one (bug: a birth and a residence saved
       // without their place)
-      const sameName = (o) => nameOf(o) === clean(value).toLowerCase();
       const own = found.find(asTyped) || (option && sameName(option) ? option : found.find(sameName));
       if (own) { own.click(); await sleep(300); }
       return { name, value: input.value, picked: '', standard: picked };
@@ -1611,9 +1611,10 @@ if (!window.__arkivet2fsAttach) {
       const part = (el, id) => clean((byTestId(id, el) || {}).textContent);
       const year = yearIn(v.date);
       const all = marriages(dialog);
+      const tagOnly = addition.action === 'tag';
       // FS's marriage with the record's date and place: nothing to change
       const same = all.find((e) => sameDay(part(e, 'conclusion-date'), v.date) &&
-        (addition.action === 'tag' || part(e, 'conclusion-place').toLowerCase() === clean(v.place).toLowerCase()));
+        (tagOnly || part(e, 'conclusion-place').toLowerCase() === clean(v.place).toLowerCase()));
       // the one with every `match` word (the year in its date), only when one has them;
       // none has them (or no `match`, FS's marriage without a date): FS's only one
       const words = matchWords(addition.match);
@@ -1624,7 +1625,6 @@ if (!window.__arkivet2fsAttach) {
       }
       const others = all.filter((e) => e !== target).map((e) => [part(e, 'conclusion-date'), part(e, 'conclusion-place')].filter(Boolean).join(', '));
       let fields = [], unchanged = !!same;
-      const tagOnly = addition.action === 'tag';
       if (tagOnly && !same) return { ok: true, none: true, others };
       if (!same || !save) {
         try {
