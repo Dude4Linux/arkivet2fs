@@ -188,7 +188,7 @@ Under each person's table, **Add to FamilySearch** lists what the record could a
 - a birth, christening, death or burial that differs from the tree's, combined: the
   record's "23 August 1846" with the tree's "Vågå, Oppland, Norway", say
 
-Everything starts unticked. Tick what you want and look at the boxes: you can edit the
+Everything starts unticked, except a new couple's marriage and updates of what this record gave before. Tick what you want and look at the boxes: you can edit the
 date, the place and the reason. Not every suggestion is right: an alternate name from a
 misspelled transcription is better left out. Ticking a fact also ticks its tag.
 
@@ -197,8 +197,15 @@ background window, takes FamilySearch's standard date and place, and cancels, so
 boxes show what FamilySearch would save. Nothing is saved then.
 
 The ticked changes are made when you attach (step 4), only for people who then have
-the source, and each new or changed fact is tagged with the source. A couple's
-marriage can't be added yet.
+the source, and each new or changed fact is tagged with the source.
+
+A marriage is offered in the groom's row, once the bride is paired too and the two are
+a couple on FamilySearch. It's saved on their couple relationship, and starts ticked
+when FamilySearch has no marriage for them. So for a spouse who isn't in the tree yet:
+create them with **New person on FamilySearch…**, look over the marriage in the groom's
+row, then attach. The source goes to both and to the couple, the marriage is added, and
+the source is tagged to it. When FamilySearch
+has the marriage already, with the record's date, attaching tags it with the source.
 
 ## 8. Someone not in the tree yet
 

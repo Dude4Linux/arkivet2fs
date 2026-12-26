@@ -1541,6 +1541,8 @@ if (!window.__arkivet2fsAttach) {
   // saved. The marriage changed is the one `match` names (the record's ID in its reason,
   // or its year), else FS's only one; with none, one is added. FS's marriages already
   // with the record's date and place are `unchanged`; the others are named (`others`).
+  // The action 'tag' changes nothing but the tag, of FS's marriage of the date (whatever
+  // its place); `none` when FS has none.
   async function coupleFact({ pid, spouse, addition, reason, save, sourceId, title }) {
     pid = String(pid || '').toUpperCase();
     spouse = String(spouse || '').toUpperCase();
@@ -1558,7 +1560,7 @@ if (!window.__arkivet2fsAttach) {
       const all = marriages(dialog);
       // FS's marriage with the record's date and place: nothing to change
       const same = all.find((e) => sameDay(part(e, 'conclusion-date'), v.date) &&
-        part(e, 'conclusion-place').toLowerCase() === clean(v.place).toLowerCase());
+        (addition.action === 'tag' || part(e, 'conclusion-place').toLowerCase() === clean(v.place).toLowerCase()));
       // the one with every `match` word (the year in its date), only when one has them;
       // none has them (or no `match`, FS's marriage without a date): FS's only one
       const words = matchWords(addition.match);
@@ -1569,6 +1571,8 @@ if (!window.__arkivet2fsAttach) {
       }
       const others = all.filter((e) => e !== target).map((e) => [part(e, 'conclusion-date'), part(e, 'conclusion-place')].filter(Boolean).join(', '));
       let fields = [], unchanged = !!same;
+      const tagOnly = addition.action === 'tag';
+      if (tagOnly && !same) return { ok: true, none: true, others };
       if (!same || !save) {
         try {
           const opener = target ? byTestId('pencil-edit-button', target) : await waitFor(() => byTestId('add-new-coupleEvent-button', coupleDialog() || dialog), 'Add Event of the couple');
@@ -1605,7 +1609,7 @@ if (!window.__arkivet2fsAttach) {
       }
       // The marriage as FS shows it now, its source tagged
       const now = coupleDialog() || await waitFor(coupleDialog, 'the couple relationship');
-      const saved = await waitFor(() => marriages(now).find((e) => !year || yearIn(part(e, 'conclusion-date')) === year), 'the saved marriage', 10000).catch(() => null);
+      const saved = tagOnly ? same : await waitFor(() => marriages(now).find((e) => !year || yearIn(part(e, 'conclusion-date')) === year), 'the saved marriage', 10000).catch(() => null);
       if (!saved) throw new Error('FamilySearch does not show the marriage of ' + (v.date || '') + ' now. Look at the couple relationship there.');
       const shown = clean(saved.textContent);
       if (v.place && !part(saved, 'conclusion-place')) throw new Error('FamilySearch saved the marriage without its place (' + v.place + '). Add the place by hand.');

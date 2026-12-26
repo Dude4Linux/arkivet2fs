@@ -327,7 +327,7 @@ Below the source, each person in the record has a row:
   so the suggestion combines the two: the more precise part of each, such as the
   record's "16 July 1846" over FamilySearch's "1846" and FamilySearch's "Vågå, Oppland,
   Norway" over the record's "Vågå", with FamilySearch's value shown beside it.
-  Everything is unticked. Tick what you want and edit the boxes; the reason ("From
+  Everything starts unticked but a new couple's marriage and updates of what this record gave before. Tick what you want and edit the boxes; the reason ("From
   <source title>, Digitalarkivet, Permanent ID <id>.") can be edited too. Ticking a
   birth, christening, death, burial or residence also ticks its tag. The ticked
   changes are listed above the buttons. **Check with FamilySearch** fills each one in
@@ -335,8 +335,10 @@ Below the source, each person in the record has a row:
   and place for the record's year, and cancels (nothing is saved); the boxes then show
   FamilySearch's forms for you to look over. A residence's place starts with the farm
   ("Bakken nedre, Vågå, Oppland, Norway"); when FamilySearch doesn't know the farm in
-  that municipality, the place stays as written rather than lose the farm. A couple's
-  marriage can't be added yet.
+  that municipality, the place stays as written rather than lose the farm. A
+  marriage is offered in the groom's row once the bride is paired too and the two are a
+  couple on FamilySearch; it's saved on their couple
+  relationship, and starts ticked when FamilySearch has no marriage for them.
 - **New person on FamilySearch.** For someone in the record who isn't in the tree
   yet, choose **New person on FamilySearch…** in the tree person list. A form opens
   at the side, filled in from the record: the given names and the patronymic as the

@@ -1233,9 +1233,12 @@ function compareFact(fact, da, fs, person, tree, record, name) {
   if (fact === 'Name') {
     // (a given name DA couldn't read, "!!", neither agrees nor differs)
     if (/^!!/.test(String(name || stripNameVariants(person.name)).trim())) return '';
-    const fit = givenNameFit(name ? { ...person, name } : person, tree);
-    const full = record && tree && fullTree(tree.pid);
-    if (fit === 2 && full && otherName(person, record, full, name)) return 'near';
+    // a PID typed by hand comes without a name: the one on the page read
+    const full = tree && fullTree(tree.pid);
+    const named = tree && tree.name ? tree : full;
+    if (!named || !named.name) return '';
+    const fit = givenNameFit(name ? { ...person, name } : person, named);
+    if (fit === 2 && record && full && otherName(person, record, full, name)) return 'near';
     return fit === 2 ? 'same' : fit === 1 ? 'near' : 'differs';
   }
   if (fact === 'Sex') return da.value && fs.value ? (da.value === fs.value ? 'same' : 'differs') : '';
@@ -1844,15 +1847,17 @@ function slipBox(row, person, pid, slip) {
 }
 
 // The additions of a row paired with a tree person whose page was read: a tickbox
-// (unticked) and the suggested entry, editable, each; one reason for them all
+// (unticked, but an update and a new couple's marriage) and the suggested entry, editable, each; one reason for them all
 function additionsBox(row, person, pid, list) {
   const store = state.additionEdits || (state.additionEdits = {});
   const changed = () => { showChanges(); };
   const items = list.map((a) => {
     const key = additionKey(person, pid, a);
     // an update of a fact this record gave is ticked at first: a run on the record
-    // again brings them all up to date (its new title in their reasons)
-    const kept = store[key] || { checked: Boolean(a.refresh), value: { ...a.value } };
+    // again brings them all up to date (its new title in their reasons). So is the
+    // marriage of a couple FS has none for (a spouse just created): it is what the
+    // record is about, and the source has nothing to be tagged to without it
+    const kept = store[key] || { checked: Boolean(a.refresh || (a.couple && a.action === 'add')), value: { ...a.value } };
     // ticked at first, its tag too, once per row (the user may untick the tag after)
     const auto = row.autoTagged || (row.autoTagged = new Map());
     if (!store[key] && kept.checked && !auto.has(key)) auto.set(key, row.tickTag(a.fact, true));
@@ -2472,11 +2477,11 @@ function treesToRead(need, tried) {
 const personDetailsUrl = (pid) => 'https://www.familysearch.org/en/tree/person/details/' + encodeURIComponent(pid);
 
 // The FS persons (gatherPerson()'s shape) by PID: stored, or read in one background tab
-async function readTreePersons(pids) {
+async function readTreePersons(pids, fresh = []) {
   const out = {};
   const toRead = [];
   for (const pid of pids) {
-    const kept = await storedPerson(pid) || await sessionTree(pid);
+    const kept = !fresh.includes(pid) && await storedPerson(pid) || await sessionTree(pid);
     if (kept) out[pid] = kept;
     else toRead.push(pid);
   }
@@ -2519,6 +2524,7 @@ function readDetails() {
   const pids = [...new Set(state.rows.map((r) => r.pid()))]
     .filter((pid) => PID_PATTERN.test(pid) && !fullTree(pid) && !state.detailsAsked.has(pid))
     .slice(0, Math.max(0, MAX_DETAIL_READS - state.detailsAsked.size));
+  readCouple();
   if (!pids.length) return detailsQueue;
   for (const pid of pids) { state.detailsAsked.add(pid); state.detailsPending.add(pid); }
   for (const row of state.rows) row.showFacts();
@@ -2527,10 +2533,32 @@ function readDetails() {
     Object.assign(state.details, read);
     for (const pid of pids) state.detailsPending.delete(pid);
     for (const row of state.rows) row.showFacts();
+    readCouple();
     showFsCheck();  // a title may have taken a tree person's name (unnamedChildTitle())
     readPlaceNames();  // FS's names of the places the tree persons' facts name
   });
   return detailsQueue;
+}
+
+// A marriage's groom whose page, as kept, doesn't have the bride paired with him (they
+// were made a couple since): read again, once for the two, or the marriage would never
+// be offered (factAdditions()). Not while his page is still to be read.
+function readCouple() {
+  state.couplesAsked = state.couplesAsked || new Set();
+  for (const row of state.rows) {
+    const pid = row.pid().toUpperCase(), bride = pairedBride(row);
+    const full = bride && PID_PATTERN.test(pid) && fullTree(pid);
+    const key = pid + ' ' + bride;
+    if (!full || state.couplesAsked.has(key)) continue;
+    if ((full.families || []).some((f) => f.spouse && String(f.spouse.pid || '').toUpperCase() === bride)) continue;
+    state.couplesAsked.add(key);
+    detailsQueue = detailsQueue.then(() => state.residenceRead).then(async () => {
+      const person = (await readTreePersons([pid], [pid]).catch(() => ({})))[pid];
+      if (!person) return;
+      await keepTree(pid, person);
+      for (const r of state.rows) r.showFacts();
+    });
+  }
 }
 
 async function sessionTree(pid) {
@@ -3049,7 +3077,7 @@ function readPlan(attach) {
 }
 
 // A marriage's groom and bride, both paired: the source goes to their couple
-// relationship too, as FS attaches its own marriage records ({pids, label, reason})
+// relationship too, as FS attaches its own marriage records ({pids, label, date, reason})
 function marriageCouple(pairs) {
   const record = state.record || {};
   if ((record.recordTypeInfo || {}).type !== 'marriage') return null;
@@ -3057,7 +3085,12 @@ function marriageCouple(pairs) {
   if (groom.length !== 1 || bride.length !== 1) return null;
   const year = recordYear();
   const label = t('{a} and {b}', { a: groom[0].label, b: bride[0].label });
-  return { pids: [groom[0].pid, bride[0].pid], label,
+  // the marriage's date, for its tag (tagCouple()); not when it is ticked to be saved
+  const row = (state.rows || []).find((r) => roleKind(r.person) === 'groom');
+  const married = row && recordFacts(row.person, record).Marriage;
+  const ticked = (groom[0].additions || []).some((a) => a.couple);
+  const date = married && married.year && !ticked ? mergeDate(married.date && married.date.year ? married.date : { year: married.year }, false, null) : '';
+  return { pids: [groom[0].pid, bride[0].pid], label, date,
     reason: t('Marriage of {names}', { names: label }) + (year ? ' (' + year + ')' : '') + ' ' + t('on Digitalarkivet, {id}.', { id: record.permanentId || record.url }) };
 }
 
@@ -3619,6 +3652,14 @@ async function saveAdditions(tabId, pair, sourceId, title) {
     // is the couple's by now, attachToCouple()); FS's other marriages of the couple
     // are named, not changed
     if (a.couple) {
+      // to be added, but FS has a marriage of the two by now (its own record hints add
+      // one): no second one, only the tag when it is of the record's date
+      const now = a.action === 'add' && fresh && (fresh.families || []).find((f) => f.spouse && String(f.spouse.pid || '').toUpperCase() === a.couple);
+      if (now && now.marriage && (now.marriage.date || now.marriage.place)) {
+        log(t('FamilySearch has a marriage for the couple by now ({marriage}), so none is added.', { marriage: [now.marriage.date, now.marriage.place].filter(Boolean).join(', ') }), 'near');
+        await tagCouple(tabId, { pids: [pair.pid, a.couple], date: a.value.date }, sourceId, title);
+        continue;
+      }
       const saved = await factStep(tabId, 'coupleFact', { pid: pair.pid, spouse: a.couple, addition: a, reason: a.reason, save: true, sourceId, title });
       if (!saved.ok) { log(t('Not changed for {name} ({what}): {error}', { name: pair.label, what, error: saved.error }), 'bad'); continue; }
       if (saved.unchanged) log(t('{name} has this on FamilySearch already ({what}); not changed.', { name: pair.label, what }), 'ok');
@@ -3678,9 +3719,12 @@ const coupleSourceBoxUrl = (id) => SOURCEBOX_URL + '?entityId=' + encodeURICompo
 // log). The couple as {id, pids}, or null.
 async function attachToCouple(tabId, couple, sourceId, title, couples) {
   const [a, b] = couple.pids.map((p) => p.toUpperCase());
-  const already = () => log(t('The couple {names} already has this source on FamilySearch; left as it is.', { names: couple.label }), 'ok');
+  const already = async () => {
+    log(t('The couple {names} already has this source on FamilySearch; left as it is.', { names: couple.label }), 'ok');
+    await tagCouple(tabId, couple, sourceId, title);
+  };
   const on = couples.find((c) => c.pids.includes(a) && c.pids.includes(b));
-  if (on) { already(); return on; }
+  if (on) { await already(); return on; }
   await navigate(tabId, personDetailsUrl(a));
   const found = await step(tabId, 'coupleId', { pid: a, spouse: b });
   if (!found.ok) { log(t('Not attached to the couple {names}: {error}', { names: couple.label, error: found.error }), 'bad'); return null; }
@@ -3689,13 +3733,34 @@ async function attachToCouple(tabId, couple, sourceId, title, couples) {
     return null;
   }
   const relation = { id: found.coupleId, pids: [a, b] };
-  if ((found.sources || []).includes(String(sourceId).toUpperCase())) { already(); return relation; }
+  if ((found.sources || []).includes(String(sourceId).toUpperCase())) { await already(); return relation; }
   await navigate(tabId, coupleSourceBoxUrl(found.coupleId));
   const result = await step(tabId, 'attachCouple', { sourceId, title, coupleId: found.coupleId, pids: [a, b], reason: couple.reason });
   if (!result.ok) { log(t('Not attached to the couple {names}: {error}', { names: couple.label, error: result.error }), 'bad'); return null; }
-  if (result.already) already();
-  else log(t('Attached to the couple {names} ({id}).', { names: couple.label, id: found.coupleId }) + (result.tagged ? ' ' + t('The marriage is tagged.') : ''), 'ok');
+  if (result.already) { await already(); return relation; }
+  log(t('Attached to the couple {names} ({id}).', { names: couple.label, id: found.coupleId }) + (result.tagged ? ' ' + t('The marriage is tagged.') : ''), 'ok');
+  if (!result.tagged) await tagCouple(tabId, couple, sourceId, title);
   return relation;
+}
+
+// The couple's source tagged to their marriage of the record's date, when FS has it
+// (`couple.date`; '' when the marriage is ticked to be added or changed, which tags it:
+// saveAdditions()). With none of the date nothing is added: the log says so, and the
+// groom's page is read again, so his row offers the marriage.
+async function tagCouple(tabId, couple, sourceId, title) {
+  if (!couple.date) return;
+  const [pid, spouse] = couple.pids.map((p) => p.toUpperCase());
+  await navigate(tabId, personDetailsUrl(pid));
+  const result = await factStep(tabId, 'coupleFact', { pid, spouse, addition: { action: 'tag', value: { date: couple.date } }, save: true, sourceId, title });
+  if (!result.ok || result.tagError) {
+    log(t('The marriage is not tagged: {error}', { error: result.error || result.tagError }), 'near');
+  } else if (result.none) {
+    log(t('FamilySearch has no marriage of {date} for the couple, so there is none to tag. Tick the marriage in the groom\'s row and click "{button}" again: it is saved with the source tagged to it.', { date: couple.date, button: $('attach').textContent }), 'near');
+    await readNow(tabId, pid);
+    for (const row of state.rows || []) if (row.showFacts) row.showFacts();
+  } else {
+    log(t('The marriage is tagged.'), 'ok');
+  }
 }
 
 // The tree person read again in the work tab (fs_person.js), kept for the page and

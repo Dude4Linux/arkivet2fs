@@ -1163,12 +1163,16 @@ test('run(): a marriage\'s source goes to the groom, the bride and their couple 
     createSource: () => ({ ok: true, sourceId: 'TEST-S07', missing: [] }),
     attach: () => ({ ok: true, tagged: { changed: [], notes: [] } }),
     coupleId: (args, url) => ({ ok: true, coupleId: url.endsWith('/details/TEST-KOL') ? 'TEST-C01' : null, sources: ['TEST-S02'] }),
-    attachCouple: (args, url) => (url.endsWith('?entityId=TEST-C01&entityType=couple') ? { ok: true } : { ok: false, error: 'not the couple\'s SourceBox' })
+    attachCouple: (args, url) => (url.endsWith('?entityId=TEST-C01&entityType=couple') ? { ok: true } : { ok: false, error: 'not the couple\'s SourceBox' }),
+    coupleFact: () => ({ ok: true, unchanged: true, others: [], tagged: 'tagged', tagError: '' })
   });
   const { win, state, $ } = marriagePage(chrome);
   assert.deepEqual(plain(win.readPlan(true).couple.pids), ['TEST-KOL', 'TEST-ELI']);
   await win.run(true);
-  assert.deepEqual(stepNames(asked), ['findSource', 'createSource', 'attach TEST-KOL', 'attach TEST-ELI', 'attach TEST-HAN', 'coupleId TEST-KOL', 'attachCouple']);
+  assert.deepEqual(stepNames(asked), ['findSource', 'createSource', 'attach TEST-KOL', 'attach TEST-ELI', 'attach TEST-HAN', 'coupleId TEST-KOL', 'attachCouple', 'coupleFact TEST-KOL']);
+  // FS's marriage of the record's date only tagged
+  assert.deepEqual(plain(asked[7][1].addition), { action: 'tag', value: { date: '22 April 1849' } });
+  assert.match($('log').textContent, /The marriage is tagged\./);
   assert.equal(asked[5][1].spouse, 'TEST-ELI');
   const args = asked[6][1];
   assert.deepEqual([args.sourceId, args.coupleId, ...args.pids], ['TEST-S07', 'TEST-C01', 'TEST-KOL', 'TEST-ELI']);
@@ -1193,6 +1197,8 @@ test('run(): a marriage changed in the couple relationship after the couple has 
   const addition = { fact: 'Marriage', action: 'edit', type: 'MARRIAGE', couple: 'TEST-ELI', match: ['1849'], current: '22 Apr 1849, Vaage', value: { date: '22 April 1849', place: 'Vågå, Oppland, Norway' } };
   const plan = win.readPlan(true);
   plan.pairs.find((p) => p.pid === 'TEST-KOL').additions = [{ ...addition, reason: 'From the record.' }];
+  plan.couple = win.marriageCouple(plan.pairs);
+  assert.equal(plan.couple.date, '');  // ticked: tagged once saved, not before
   win.readPlan = () => plan;
   await win.run(true);
   const names = stepNames(asked);
@@ -1207,16 +1213,17 @@ test('run(): a marriage changed in the couple relationship after the couple has 
 });
 
 test('run(): a marriage\'s couple that has the source already is left as it is', async () => {
-  // on its Attached To page: no couple step at all
+  // on its Attached To page: not attached again, the marriage tagged
   const attachedFs = fakeFs({
     findSource: ({ title }) => ({ ok: true, sources: [{ id: 'TEST-S07', title }] }),
     attachedTo: () => ({ ok: true, persons: [{ pid: 'TEST-ELI' }], couples: [{ id: 'TEST-C01', pids: ['TEST-KOL', 'TEST-ELI'] }] }),
     editSource: () => ({ ok: true, sourceId: 'TEST-S07', changed: [], missing: [] }),
-    attach: () => ({ ok: true, tagged: { changed: [], notes: [] } })
+    attach: () => ({ ok: true, tagged: { changed: [], notes: [] } }),
+    coupleFact: () => ({ ok: true, unchanged: true, others: [], tagged: 'already', tagError: '' })
   });
   let page = marriagePage(attachedFs.chrome);
   await page.win.run(true);
-  assert.deepEqual(stepNames(attachedFs.asked), ['findSource', 'attachedTo', 'editSource', 'attach TEST-KOL', 'attach TEST-HAN']);
+  assert.deepEqual(stepNames(attachedFs.asked), ['findSource', 'attachedTo', 'editSource', 'attach TEST-KOL', 'attach TEST-HAN', 'coupleFact TEST-KOL']);
   assert.match(page.$('log').textContent, /The couple Kolmund Finsteinsen Dalbø and Eli Kolvaldsdatter Daltveit already has this source on FamilySearch; left as it is\./);
   // among the couple's own sources: not attached again
   const ownFs = fakeFs({
@@ -1224,12 +1231,79 @@ test('run(): a marriage\'s couple that has the source already is left as it is',
     createSource: () => ({ ok: true, sourceId: 'TEST-S07', missing: [] }),
     attach: () => ({ ok: true, tagged: { changed: [], notes: [] } }),
     coupleId: () => ({ ok: true, coupleId: 'TEST-C01', sources: ['TEST-S07'] }),
-    attachCouple: () => { throw new Error('attached twice'); }
+    attachCouple: () => { throw new Error('attached twice'); },
+    readPerson: () => ({ person: { pid: 'TEST-KOL', name: 'Kolmund Finsteinsen Dalbø', gender: 'Male', families: [{ spouse: { pid: 'TEST-ELI', name: 'Eli Kolvaldsdatter Daltveit' }, children: [] }] } }),
+    coupleFact: () => ({ ok: true, none: true, others: [] })
   });
   page = marriagePage(ownFs.chrome);
   await page.win.run(true);
-  assert.equal(stepNames(ownFs.asked).at(-1), 'coupleId TEST-KOL');
+  assert.deepEqual(stepNames(ownFs.asked).slice(-2), ['coupleId TEST-KOL', 'coupleFact TEST-KOL']);
   assert.match(page.$('log').textContent, /already has this source on FamilySearch; left as it is\./);
+  // FS has no such marriage: said, and the groom's row offers it from his page as it is now
+  assert.match(page.$('log').textContent, /FamilySearch has no marriage of 22 April 1849 for the couple/);
+  assert.deepEqual(plain(page.state.rows[0].offered.filter((a) => a.fact === 'Marriage').map((a) => [a.action, a.couple])), [['add', 'TEST-ELI']]);
+});
+
+test('run(): a couple FS has no marriage for: it starts ticked, and is added and tagged after the couple has the source; none added when FS has got one since', async () => {
+  const family = (marriage) => ({ pid: 'TEST-KOL', name: 'Kolmund Finsteinsen Dalbø', gender: 'Male',
+    families: [{ spouse: { pid: 'TEST-ELI', name: 'Eli Kolvaldsdatter Daltveit' }, ...(marriage ? { marriage } : {}), children: [] }] });
+  const go = async (now) => {
+    const { chrome, asked } = fakeFs({
+      findSource: () => ({ ok: true, sources: [] }),
+      createSource: () => ({ ok: true, sourceId: 'TEST-S07', missing: [] }),
+      attach: () => ({ ok: true, tagged: { changed: [], notes: [] } }),
+      coupleId: () => ({ ok: true, coupleId: 'TEST-C01', sources: [] }),
+      attachCouple: () => ({ ok: true }),
+      readPerson: () => ({ person: family(now) }),
+      coupleFact: () => ({ ok: true, shown: 'Marriage', others: [], tagged: 'tagged', tagError: '' })
+    });
+    const { win, state, $ } = marriagePage(chrome);
+    state.details = { 'TEST-KOL': family(null) };
+    state.rows[0].showFacts();
+    assert.deepEqual(plain(state.rows[0].additions().map((a) => [a.fact, a.action, a.couple])), [['Marriage', 'add', 'TEST-ELI']]);
+    await win.run(true);
+    const names = stepNames(asked);
+    const facts = asked.filter(([name]) => name === 'coupleFact').map(([, args]) => args);
+    assert.equal(facts.length, 1);
+    assert.ok(names.indexOf('attachCouple') < names.indexOf('coupleFact TEST-KOL'));
+    assert.equal(facts[0].sourceId, 'TEST-S07');
+    return { action: facts[0].addition.action, log: $('log').textContent };
+  };
+  let done = await go(null);
+  assert.equal(done.action, 'add');
+  assert.match(done.log, /The source is tagged to it\./);
+  done = await go({ date: '22 April 1849', place: 'Norway' });
+  assert.equal(done.action, 'tag');
+  assert.match(done.log, /FamilySearch has a marriage for the couple by now \(22 April 1849, Norway\), so none is added\..*The marriage is tagged\./s);
+});
+
+test('readDetails(): a groom whose kept page lacks the bride paired with him is read again, once, and his row offers the marriage (bug: a couple made since had no marriage to tag)', async () => {
+  let reads = 0;
+  const groom = { pid: 'TEST-KOL', name: 'Kolmund Finsteinsen Dalbø', gender: 'Male' };
+  const { chrome } = fakeFs({
+    readPerson: () => { reads++; return { person: { ...groom, families: [{ spouse: { pid: 'TEST-ELI', name: 'Eli Kolvaldsdatter Daltveit' }, children: [] }] } }; }
+  });
+  const { win, state } = marriagePage(chrome);
+  state.details = { 'TEST-KOL': { ...groom, families: [] }, 'TEST-ELI': { pid: 'TEST-ELI', name: 'Eli Kolvaldsdatter Daltveit', families: [] }, 'TEST-HAN': { pid: 'TEST-HAN', name: 'Finstein Dalbø', families: [] } };
+  state.rows[0].showFacts();
+  const marriage = () => plain((state.rows[0].offered || []).filter((a) => a.fact === 'Marriage').map((a) => [a.action, a.couple]));
+  assert.deepEqual(marriage(), []);
+  await win.readDetails();
+  assert.deepEqual(marriage(), [['add', 'TEST-ELI']]);
+  await win.readDetails();
+  assert.equal(reads, 1);
+});
+
+test('compareFact(): the name of a person whose PID was typed is the one on their page (bug: ✗ beside the same name)', () => {
+  const { win, state } = checkedPage();
+  const typed = { pid: 'TEST-AST', name: '' }, person = { name: 'Astri Olsdt.', role: 'brur' };
+  const mark = () => win.compareFact('Name', { text: 'Astri Olsdt.' }, { text: 'Astri Olsdt.' }, person, typed, state.record, 'Astri Olsdt.');
+  state.details = {};
+  assert.equal(mark(), '');  // not read yet: neither agrees nor differs
+  state.details = { 'TEST-AST': { pid: 'TEST-AST', name: 'Astri Olsdt.', families: [] } };
+  assert.equal(mark(), 'same');
+  state.details = { 'TEST-AST': { pid: 'TEST-AST', name: 'Marit Olsdt.', families: [] } };
+  assert.equal(mark(), 'differs');
 });
 
 test('run(): a groom and bride who are no couple on FS are said to be, and the run still ends well', async () => {

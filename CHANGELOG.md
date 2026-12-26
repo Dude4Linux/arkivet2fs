@@ -23,6 +23,16 @@ fixes, new features, changes that break what users have).
 - **Relationships show the FamilySearch ID**, as in "Spouse of Halvor Larsen
   (XXXX-XXX)", so two relatives of the same name can be told apart.
 - **Another person (PID)…** stays chosen while you type the ID.
+- **The marriage of a new couple:** a marriage is now offered in the groom's row also
+  when the two became a couple on FamilySearch after the linker first read his page.
+  It starts ticked when FamilySearch has no marriage for them, so after you create a
+  missing spouse, attaching also adds the marriage and tags the source to it. If
+  FamilySearch has got a marriage for them in the meantime, no second one is added.
+- **The marriage is tagged:** when the source is attached to the couple and
+  FamilySearch has their marriage with the record's date, the source is tagged to it,
+  also when you attach again. When FamilySearch has no such marriage, the log says so
+  and how to add it.
+- A person chosen by typing the ID no longer shows ✗ beside a name that agrees.
 
 ## 1.9.0 - 2026-12-21
 

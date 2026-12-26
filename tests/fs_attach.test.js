@@ -1626,6 +1626,19 @@ test('coupleFact(): save false reads the fields and cancels; FS\'s marriage as t
   assert.deepEqual([did.saved.length, did.tagged.length, did.deleted], [0, 0, 0]);
 });
 
+test('coupleFact(): the action tag only tags FS\'s marriage of the date, whatever its place; none of the date changes nothing', async () => {
+  const tag = (date) => ({ pid: 'TEST-LAR', spouse: 'TEST-KJE', addition: { action: 'tag', value: { date } }, save: true, sourceId: 'TEST-S07', title: TITLE });
+  let { step, did, marriages } = coupleFacts();
+  let answer = await step('coupleFact', tag('11 November 1849'));
+  assert.deepEqual([answer.ok, answer.tagged, answer.tagError], [true, 'tagged', '']);
+  assert.deepEqual(plain(did.tagged), ['TEST-S07']);
+  assert.deepEqual([marriages.length, marriages[0].date, marriages[0].place, did.deleted, did.closed], [1, '11 Nov 1849', 'Halden, Ostfold, Norway', 0, true]);
+  ({ step, did, marriages } = coupleFacts({ marriages: [{ date: '1849', place: 'Lom', sources: [] }] }));
+  answer = await step('coupleFact', tag('11 November 1849'));
+  assert.deepEqual([answer.ok, answer.none, ...answer.others], [true, true, '1849, Lom']);
+  assert.deepEqual([did.saved.length, did.tagged.length, marriages.length, did.closed], [0, 0, 1, true]);
+});
+
 test('coupleFact(): a marriage FS lacks is added, another of another year named, not changed; two of the year and none clear is an error', async () => {
   let { step, did, marriages } = coupleFacts({ marriages: [{ date: '1850', place: 'Lom, Oppland, Norway', sources: [] }] });
   const add = { ...MARRIAGE_EDIT, action: 'add', match: undefined };
