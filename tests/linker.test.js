@@ -2079,8 +2079,8 @@ test('run(): a fact step FS was slow with is tried once more on the page loaded 
     findSource: () => ({ ok: true, sources: [] }),
     createSource: () => ({ ok: true, sourceId: 'TEST-S05', missing: [] }),
     attach: () => ({ ok: true, tagged: { changed: [], notes: [] } }),
-    addFact: () => (tries++ ? { ok: true, fields: [], shown: 'Christening 23 August 1846 Vågå' }
-      : { ok: false, timeout: true, unsaved: true, error: 'FamilySearch did not show the last form to close in time.' }),
+    addFact: () => (tries++ ? { ok: true, fields: [], shown: 'Christening 23 August 1846 Vågå', waits: [{ what: 'suggestions', ms: 5100, ranOut: true }] }
+      : { ok: false, timeout: true, unsaved: true, error: 'FamilySearch did not show the last form to close in time.', waits: [{ what: 'the form', ms: 31240 }] }),
     tagFact: () => (tries++ < 3 ? slow : { ok: true })
   });
   const urls = [];
@@ -2092,6 +2092,9 @@ test('run(): a fact step FS was slow with is tried once more on the page loaded 
   // the person's page loaded with the tab in front: at first (not read in the tab), and for each try again
   assert.equal(urls.filter(([url, active]) => /details\/TEST-LAR$/.test(url) && active).length, 3);
   assert.match($('log').textContent, /did not show the last form to close in time\. Trying once more, with the page loaded again\./);
+  // the slow waits of both tries, in the report only
+  assert.match(win.linkerReport(), /Slow waits on FamilySearch \(3 s or more\)[\s\S]*- addFact: the form, 31\.2 s\n\s*- addFact: suggestions, 5\.1 s \(ran out\)/);
+  assert.doesNotMatch($('log').textContent, /31\.2 s/);
   assert.match($('log').textContent, /The source is tagged to it\./);
   assert.deepEqual(tabs.closed, [2]);  // all done in the end
 

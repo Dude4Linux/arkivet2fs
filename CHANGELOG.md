@@ -4,7 +4,7 @@ One section per version. The release notes on GitHub come from here, so write fo
 the people who use the extension. The version is in `manifest.json` (MAJOR.MINOR.PATCH:
 fixes, new features, changes that break what users have).
 
-## 1.9.1 - 2026-12-25
+## 1.9.1 - 2026-12-26
 
 - **Brothers and sisters of similar names:** in a church record, the linker now reads
   the brothers and sisters of the person you opened from their father's (or mother's)
@@ -33,6 +33,13 @@ fixes, new features, changes that break what users have).
   also when you attach again. When FamilySearch has no such marriage, the log says so
   and how to add it.
 - A person chosen by typing the ID no longer shows ✗ beside a name that agrees.
+- **No long pause after a date:** when filling in a FamilySearch form, the linker
+  waited about 6 seconds after each date for a suggestion that FamilySearch doesn't
+  give for a date like "23 August 1846". It now goes on after about a second.
+- **Slow FamilySearch forms:** the linker now waits up to 45 seconds for a form to open
+  (20 before), so it gives up and loads the page again less often. It still tries once
+  more when a form doesn't open. A problem report now lists the waits of 3 seconds or
+  more and what each was for.
 
 ## 1.9.0 - 2026-12-21
 

@@ -66,17 +66,34 @@ if (!window.__arkivet2fsAttach) {
     return error;
   }
 
+  // How long a form or dialog may take to open after its button was clicked: longer than
+  // other waits, since giving up costs the page loaded again and the form filled anew
+  // (linker.js factStep()). linker.js STEP_LIMIT must hold a whole step's waits.
+  const FORM_WAIT = 45000;
+  // The waits of a step that took this long or more, given with its answer (`waits`), for
+  // the linker's report: [{what, ms, ranOut}]
+  const SLOW_WAIT = 3000;
+  let slowWaits = [];
+
   // Wait until `find()` returns something (polling; FS is a React app that renders late);
   // FS's block page ends the wait at once, since nothing of FS's comes on it
   async function waitFor(find, what, timeoutMs = 20000) {
     const start = Date.now();
+    const waited = (ranOut) => {
+      const ms = Date.now() - start;
+      if (ms >= SLOW_WAIT) slowWaits.push({ what, ms, ...(ranOut ? { ranOut } : {}) });
+    };
     while (Date.now() - start < timeoutMs) {
       const found = find();
-      if (found) return found;
+      if (found) {
+        waited(false);
+        return found;
+      }
       const block = blockedPage();
       if (block) throw blockedError(block);
       await sleep(150);
     }
+    waited(true);
     // `timeout`: FS was slow (a tab not drawn, a busy page); linker.js may try again
     throw Object.assign(new Error('FamilySearch did not show ' + what + ' in time.'), { timeout: true });
   }
@@ -271,7 +288,8 @@ if (!window.__arkivet2fsAttach) {
   // not kept, and the source saved with no date; the other fields are plain
   async function fillSourceField(field, value) {
     if (field.getAttribute('role') === 'combobox' && value) {
-      // FS's suggestion clicked: kept; none listed: set as before
+      // An entry of FS's list clicked, also the text as typed: kept (typing it again would
+      // undo the choice); none listed: set as before
       if ((await comboInput(field, 'date', value)).clicked) return;
     }
     setValue(field, value);
@@ -290,7 +308,7 @@ if (!window.__arkivet2fsAttach) {
     const before = new Set(sourceRows().map((r) => r.id));
 
     create.click();
-    await waitFor(() => byTestId('source-save-button'), 'the Create Source form');
+    await waitFor(() => byTestId('source-save-button'), 'the Create Source form', FORM_WAIT);
     await sleep(800);
     const missing = [];
     for (const [key, selector] of Object.entries(FIELDS)) {
@@ -363,7 +381,7 @@ if (!window.__arkivet2fsAttach) {
       button = await waitFor(findButton, 'the source in the SourceBox');
     }
     button.click();
-    await waitFor(() => byTestId('source-save-button'), 'the Edit Source form');
+    await waitFor(() => byTestId('source-save-button'), 'the Edit Source form', FORM_WAIT);
     await sleep(800);
     // Only the source of this record is written over: titles can repeat (a common
     // name, the same year and parish), and the source may be attached to others
@@ -488,7 +506,7 @@ if (!window.__arkivet2fsAttach) {
     checkSourceBox();
     leftoverAttachDialog();
     (await rowAttachButton(sourceId, title)).click();
-    const tab = await waitFor(() => byTestId('find-options-by-id-tab'), 'the Attach dialog');
+    const tab = await waitFor(() => byTestId('find-options-by-id-tab'), 'the Attach dialog', FORM_WAIT);
     tab.click();
     const field = await waitFor(() => byTestId('find-options-id-field'), 'the ID field');
     setValue(field.matches('input') ? field : field.querySelector('input') || field, pid);
@@ -603,7 +621,7 @@ if (!window.__arkivet2fsAttach) {
     if (!view) throw new Error('FamilySearch shows no couple relationship to open for ' + pid + ' and ' + spouse + '.');
     view.click();
     try {
-      const dialog = await waitFor(coupleDialog, 'the couple relationship');
+      const dialog = await waitFor(coupleDialog, 'the couple relationship', FORM_WAIT);
       const text = clean(dialog.textContent).toUpperCase();
       if (!text.includes(pid) || !text.includes(spouse)) throw new Error('FamilySearch showed another couple for ' + pid + ' and ' + spouse + '.');
       // The couple's facts and sources, once they have come
@@ -637,7 +655,7 @@ if (!window.__arkivet2fsAttach) {
     }
     (await rowAttachButton(sourceId, title)).click();
     const shown = await waitFor(() => document.querySelector('textarea[data-testid="reason-to-attach-reason-field"]') ||
-      alreadyAttached() || byTestId('find-options-by-id-tab'), 'the couple\'s Attach dialog');
+      alreadyAttached() || byTestId('find-options-by-id-tab'), 'the couple\'s Attach dialog', FORM_WAIT);
     const ok = alreadyAttached();
     if (ok) {
       ok.click();
@@ -720,7 +738,7 @@ if (!window.__arkivet2fsAttach) {
     }
     addTags.scrollIntoView?.({ block: 'center' });
     addTags.click();
-    const save = await waitFor(() => byTestId('add-tagging-save-button'), 'the tag dialog');
+    const save = await waitFor(() => byTestId('add-tagging-save-button'), 'the tag dialog', FORM_WAIT);
     return { ok: true, ...(await setTags(save, tags, residence)) };
   }
 
@@ -867,6 +885,21 @@ if (!window.__arkivet2fsAttach) {
     return list;
   }
 
+  // A date typed in FS's own form ("23 August 1846", "August 1846", "1846") has only the
+  // text as typed in FS's list (seen 2026-12-26; another form, "16 jul 1846", has FS's
+  // "16 July 1846" below it): no other entry to wait for. Whether the list is that entry
+  // alone and has held so for half a second (the old value's entry goes first).
+  const STANDARD_DATE = /^(?:(?:[1-9]\d? )?(?:January|February|March|April|May|June|July|August|September|October|November|December) )?\d{4}$/;
+  async function onlyAsTyped(options, asTyped) {
+    for (let i = 0, still = 0; i < 20; i++) {
+      const list = options();
+      still = list.length === 1 && asTyped(list[0]) ? still + 1 : 0;
+      if (still > 5) return true;
+      await sleep(100);
+    }
+    return false;
+  }
+
   // `keep`: the text stays as typed, nothing picked; the place FS would pick is
   // given as `standard` (a fact's place: the record's name, which FS recognizes)
   async function comboField(form, name, value, year, keep) {
@@ -886,6 +919,14 @@ if (!window.__arkivet2fsAttach) {
     let found = [];
     try { found = await waitFor(() => { const o = options(); return o.length ? o : null; }, 'suggestions', 5000); } catch (e) { /* none */ }
     if (!found.length) return { name, value, picked: '' };
+    const asTyped = (o) => clean(o.textContent).toLowerCase() === clean(value).toLowerCase();
+    // The entry of the text as typed, chosen
+    const chooseTyped = async (list) => {
+      const own = list.find(asTyped);
+      if (own) { own.click(); await sleep(300); }
+      return { name, value: input.value, picked: '', clicked: Boolean(own) };
+    };
+    if (name === 'date' && STANDARD_DATE.test(clean(value)) && await onlyAsTyped(options, asTyped)) return chooseTyped(options());
     // The list first shown can still be the field's old value's (seen on a birth's
     // place, 2026-11-09: FS's answer for the typed place came 100 ms later): the list
     // once it changes and holds still, or as first shown when it doesn't change
@@ -893,7 +934,6 @@ if (!window.__arkivet2fsAttach) {
     // A date is only picked from a list for that date: the list still shown for the old
     // value ("15 October 1849" for 1850, FS slow to answer) is waited out, and with no
     // date that agrees the text stays as typed
-    const asTyped = (o) => clean(o.textContent).toLowerCase() === clean(value).toLowerCase();
     if (name === 'date') {
       // FS's forms of the date, not the entry of the text as typed
       const agree = (list) => list.filter((o) => !asTyped(o) && sameDay(clean(o.textContent), value));
@@ -901,11 +941,7 @@ if (!window.__arkivet2fsAttach) {
       if (!dates.length) {
         try { dates = await waitFor(() => { const o = agree(options()); return o.length ? o : null; }, 'the date', 5000); } catch (e) { dates = []; }
       }
-      if (!dates.length) {
-        const own = options().find(asTyped);
-        if (own) { own.click(); await sleep(300); }
-        return { name, value: input.value, picked: '' };
-      }
+      if (!dates.length) return chooseTyped(options());
       found = dates;
     }
     if (!found.length) return { name, value, picked: '' };
@@ -961,7 +997,7 @@ if (!window.__arkivet2fsAttach) {
     }
     const button = await waitFor(() => addButton(relation, anchor, other), 'the family section to add the person in');
     button.click();
-    const dialog = await waitFor(() => { const d = addDialog(); return d && byTestId('first-name', d) ? d : null; }, 'the Add Person form');
+    const dialog = await waitFor(() => { const d = addDialog(); return d && byTestId('first-name', d) ? d : null; }, 'the Add Person form', FORM_WAIT);
     // Norway's name template (the same fields), when FS offers it
     const template = dialog.querySelector('select[name="template"]');
     if (template && [...template.options].some((o) => o.value === 'no') && template.value !== 'no') {
@@ -1241,10 +1277,10 @@ if (!window.__arkivet2fsAttach) {
       if (action === 'edit') {
         // A fact with sources opens its view (Edit there), one without the form itself
         // (seen on a death with no sources, 2026-11-09)
-        const next = await waitFor(() => form() || byTestId('ConclusionDialog:edit:button', conclusionDialog() || document), 'the ' + factName(type) + ' to change');
+        const next = await waitFor(() => form() || byTestId('ConclusionDialog:edit:button', conclusionDialog() || document), 'the ' + factName(type) + ' to change', FORM_WAIT);
         if (next.getAttribute('data-testid') === 'ConclusionDialog:edit:button') next.click();
       }
-      return await waitFor(form, 'the form');
+      return await waitFor(form, 'the form', FORM_WAIT);
     } catch (error) {
       // Not left open, which would hold up the next fact
       await closeFactDialog();
@@ -1578,7 +1614,7 @@ if (!window.__arkivet2fsAttach) {
           const opener = target ? byTestId('pencil-edit-button', target) : await waitFor(() => byTestId('add-new-coupleEvent-button', coupleDialog() || dialog), 'Add Event of the couple');
           if (!opener) throw new Error('FamilySearch shows no way to ' + (target ? 'change' : 'add') + ' the marriage.');
           opener.click();
-          const form = await waitFor(coupleForm, 'the marriage\'s form');
+          const form = await waitFor(coupleForm, 'the marriage\'s form', FORM_WAIT);
           const type = form.querySelector('select[name="coupleEventType"]');
           if (type && type.value !== 'MARRIAGE') throw new Error('FamilySearch opened another event of the couple than the marriage.');
           fields = await fillFactForm(form, addition, reason);
@@ -1608,7 +1644,7 @@ if (!window.__arkivet2fsAttach) {
         }
       }
       // The marriage as FS shows it now, its source tagged
-      const now = coupleDialog() || await waitFor(coupleDialog, 'the couple relationship');
+      const now = coupleDialog() || await waitFor(coupleDialog, 'the couple relationship', FORM_WAIT);
       const saved = tagOnly ? same : await waitFor(() => marriages(now).find((e) => !year || yearIn(part(e, 'conclusion-date')) === year), 'the saved marriage', 10000).catch(() => null);
       if (!saved) throw new Error('FamilySearch does not show the marriage of ' + (v.date || '') + ' now. Look at the couple relationship there.');
       const shown = clean(saved.textContent);
@@ -1638,7 +1674,7 @@ if (!window.__arkivet2fsAttach) {
     const pencil = byTestId('pencil-edit-button', display);
     if (!pencil) throw new Error('FamilySearch shows no way to open the marriage.');
     pencil.click();
-    const form = await waitFor(coupleForm, 'the marriage\'s form');
+    const form = await waitFor(coupleForm, 'the marriage\'s form', FORM_WAIT);
     if (!await tagIn(form, byTestId('conclusionDetailOverlay:sources-wrapper', form) || form, sourceId, title, 'couple\'s')) {
       await leaveCoupleForm();
       return 'already';
@@ -1661,11 +1697,14 @@ if (!window.__arkivet2fsAttach) {
     // Only the steps themselves, not what every object has (constructor, toString)
     const step = request && typeof request.linker === 'string' && Object.hasOwn(STEPS, request.linker) && STEPS[request.linker];
     if (!step) return false;
-    step(request.args || {}).then(sendResponse, (error) => {
+    slowWaits = [];
+    const waits = slowWaits;
+    const send = (answer) => sendResponse(waits.length ? { ...answer, waits } : answer);
+    step(request.args || {}).then(send, (error) => {
       const answer = { ok: false, error: (error && error.message) || String(error) };
       for (const flag of ['blocked', 'timeout', 'unsaved']) if (error && error[flag]) answer[flag] = true;
       if (error && error.dialog) answer.dialog = error.dialog;
-      sendResponse(answer);
+      send(answer);
     });
     return true;  // answers later
   });

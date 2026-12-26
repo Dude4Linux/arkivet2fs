@@ -885,7 +885,8 @@ function factPage({ sources = ['TEST-S01'], birthSources = true, late = false, s
       const show = (typed, forms) => {
         const list = d.getElementById(input.getAttribute('aria-controls'));
         const own = !(asFs && input.name === 'place');
-        const entries = own ? [[typed], ...forms] : forms;
+        // a date typed in FS's own form has no second entry (seen 2026-12-26)
+        const entries = own ? [[typed], ...forms.filter(([t, kind]) => kind || t !== typed)] : forms;
         list.innerHTML = entries.map(([t, kind]) => `<li role="option"><span>${t}</span>${kind ? `<div>${kind}</div>` : ''}</li>`).join('');
         for (const [i, option] of [...list.querySelectorAll('[role="option"]')].entries()) {
           option.addEventListener('click', () => { input.value = entries[i][0]; input.dataset.chosen = 'yes'; list.innerHTML = ''; dirty(); });
@@ -1365,6 +1366,7 @@ test('addFact(): a form that doesn\'t open is closed again, so the next fact can
   // FS was slow, and nothing was saved: linker.js may try it again
   assert.equal(answer.timeout, true);
   assert.equal(answer.unsaved, true);
+  assert.equal(answer.waits.at(-1).ranOut, true);  // the wait that ran out, for the report
   assert.deepEqual(log, ['close BIRTH']);
   const next = await step('addFact', { pid: 'TEST-LAR', addition: CHRISTENING, reason: REASON, save: false });
   assert.equal(next.ok, true, next.error);
@@ -1375,6 +1377,48 @@ test('addFact(): a form FS doesn\'t close after Save is not answered as unsaved:
   const answer = await step('addFact', { pid: 'TEST-LAR', addition: CHRISTENING, reason: REASON, save: true });
   assert.equal(answer.ok, false);
   assert.equal(answer.unsaved, undefined);
+});
+
+test('addFact(): a date in FS\'s own form, listed only as typed, is chosen without waiting for another entry (report: a long pause after each date)', async () => {
+  for (const date of ['23 August 1846', 'August 1846', '1846']) {
+    const { step, saved } = factPage();
+    const addition = { ...CHRISTENING, value: { ...CHRISTENING.value, date } };
+    const answer = await step('addFact', { pid: 'TEST-LAR', addition, reason: REASON, save: true });
+    assert.equal(answer.ok, true, answer.error);
+    assert.equal(saved[0].date, date);
+    assert.equal((answer.waits || []).some((x) => x.what === 'the date'), false, date);
+  }
+});
+
+test('editSource(): a date chosen from FS\'s list is not typed again, which would undo the choice', async () => {
+  const page = sourceBox([['TEST-S01', TITLE]], [['TEST-S01', TITLE]]);
+  editDialog(page, { title: TITLE, citation: 'c; database, National Archives of Norway, Digitalarkivet' }, true);
+  const typed = [];
+  page.w.document.addEventListener('input', (e) => { if (e.target.dataset.testid === 'source-date-field') typed.push(e.target.value); }, true);
+  const answer = await page.step('editSource', { sourceId: 'TEST-S01', title: TITLE, sameRecord: [], stamp: 'Arkivet2FS 1.9.1, 26 December 2026', reason: 'x',
+    source: { title: TITLE, date: '14 January 1828', url: '', citation: 'c; database, National Archives of Norway, Digitalarkivet', notes: '' } });
+  assert.deepEqual(typed, ['14 January 1828'], JSON.stringify(plain(answer)));
+});
+
+test('addFact(): a form FS takes 30 s to open is waited for, not given up; the slow wait is named in the answer', async () => {
+  const { step, log, w } = factPage();
+  const d = w.document;
+  // The pencil answers 30 s after its click
+  const pencil = d.querySelector('[data-testid="conclusionDisplay:BIRTH"] [data-testid="pencil-edit-button"]');
+  let held = false;
+  pencil.addEventListener('click', (event) => {
+    if (held) return;
+    held = true;
+    event.stopImmediatePropagation();
+    w.setTimeout(() => pencil.click(), 30000);
+  }, true);
+  const birth = { fact: 'Birth', action: 'edit', type: 'BIRTH', value: { date: '23 August 1846' } };
+  const answer = await step('addFact', { pid: 'TEST-LAR', addition: birth, reason: REASON, save: false });
+  assert.equal(answer.ok, true, answer.error);
+  const slow = answer.waits.find((x) => x.what === 'the birth to change');
+  assert.ok(slow.ms >= 30000 && slow.ms < 45000);
+  assert.equal(slow.ranOut, undefined);
+  assert.ok(!log.some((l) => /^save/i.test(l)));
 });
 
 test('tagFact(): a view without Tag Sources is closed, and the facts after it are added and tagged', async () => {

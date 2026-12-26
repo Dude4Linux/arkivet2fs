@@ -2874,11 +2874,21 @@ async function backToLinker() {
   await chrome.windows.update(here.windowId, { focused: true }).catch(() => {});
 }
 
+// The slow waits on FS (3 s or more: fs_attach.js `waits`, and pages loading) since the
+// record was opened or the last run started, for the report: which waits make the pauses
+const slowWaits = [];
+function noteWaits(name, waits) {
+  for (const { what, ms, ranOut } of waits) {
+    if (ms >= 3000) slowWaits.push(name + ': ' + what + ', ' + (ms / 1000).toFixed(1) + ' s' + (ranOut ? ' (ran out)' : ''));
+  }
+}
+
 // A tab to a page, and its load. Chrome sometimes refuses to start the navigation
 // ("Navigation rejected.", nothing more said, while FS's page is busy), so it's tried
 // again a moment later. `active` brings the tab forward in its window (run()'s tab: a
 // tab in the background has its timers throttled); a hidden tab is alone in its window.
 async function navigate(tabId, url, active = true, again = true) {
+  const start = Date.now();
   for (let attempt = 1; ; attempt++) {
     const loaded = waitForLoad(tabId);
     try {
@@ -2892,6 +2902,7 @@ async function navigate(tabId, url, active = true, again = true) {
     }
     await loaded;
     await settled(tabId);
+    noteWaits('navigate', [{ what: 'the page to load', ms: Date.now() - start }]);
     asked.set(tabId, { url, active });
     // signed out: FS's page sent the tab to sign in; the page again once signed in
     if (again && onFamilySearch(url) && await sentToSignIn(tabId)) await backAfterSignIn(tabId);
@@ -2981,8 +2992,12 @@ function signedIn(tabId) {
   });
 }
 
-// One step in the FS tab (fs_attach.js), answered within two minutes; only while the
-// tab is still on FamilySearch (the user may have taken it elsewhere)
+// How long a step may take to answer: more than its waits together when FS is slow
+// (fs_attach.js FORM_WAIT for each form), so a step still at work, perhaps saving, isn't
+// given up
+const STEP_LIMIT = 240000;
+// One step in the FS tab (fs_attach.js); only while the tab is still on FamilySearch (the
+// user may have taken it elsewhere)
 async function step(tabId, name, args, again = true) {
   const tab = await chrome.tabs.get(tabId);
   // FS sent the tab to sign in after its page loaded: once signed in, the page again
@@ -3010,8 +3025,9 @@ async function step(tabId, name, args, again = true) {
   }
   const answer = await Promise.race([
     chrome.tabs.sendMessage(tabId, { linker: name, args }),
-    new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: t('FamilySearch did not answer in time.') }), 120000))
+    new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: t('FamilySearch did not answer in time.') }), STEP_LIMIT))
   ]);
+  noteWaits(name, (answer && answer.waits) || []);
   // (a step that may have saved before it failed isn't run again: factStep()'s rule)
   const rerun = !answer || !ONCE_SAVED.has(name) || answer.unsaved;
   if (!(answer && answer.ok) && again && rerun && await sentToSignIn(tabId)) return resumed();
@@ -3896,6 +3912,7 @@ async function run(attach) {
   state.running = true;
   document.body.classList.add('running');
   $('log').replaceChildren();
+  slowWaits.length = 0;
   $('progress').hidden = false;
   let tabId = null;
   const checked = [];  // each source as FS has it now
@@ -4891,6 +4908,7 @@ function linkerReport() {
   sections.push(['People', people]);
   sections.push(['Links to correct on FamilySearch', oldLinks().map((text) => '- ' + text)]);
   sections.push(['On FamilySearch (the log)', [...document.querySelectorAll('#log li')].map((li) => '- ' + (li.className ? '[' + li.className + '] ' : '') + li.textContent)]);
+  sections.push(['Slow waits on FamilySearch (3 s or more)', slowWaits.map((w) => '- ' + w)]);
   return reportText('linker', sections.filter(([, body]) => body && (!Array.isArray(body) || body.length)), navigator);
 }
 
